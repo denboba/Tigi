@@ -30,6 +30,8 @@ public class TigiInlinePlayer {
     }
 
     private static final String KEY_MUTED = "tigi_feed_muted";
+    // Reels keep their own sound choice, apart from videos playing in the feeds
+    public static final String KEY_REELS_MUTED = "nilak_reels_muted";
     private static final long FIRST_FRAME_TIMEOUT = 20_000;
 
     private final int account;
@@ -40,16 +42,19 @@ public class TigiInlinePlayer {
     private MessageObject message;
     private Listener listener;
     private boolean muted;
+    // With sound until the person mutes (Reels); otherwise the phone's silent mode and media volume decide
+    private final boolean isSoundByDefault;
     private boolean looping = true;
     private boolean fitInside;
 
     public TigiInlinePlayer(int account) {
-        this(account, KEY_MUTED);
+        this(account, KEY_MUTED, false);
     }
 
-    public TigiInlinePlayer(int account, String muteKey) {
+    public TigiInlinePlayer(int account, String muteKey, boolean isSoundByDefault) {
         this.account = account;
         this.muteKey = muteKey;
+        this.isSoundByDefault = isSoundByDefault;
         muted = defaultMuted();
     }
 
@@ -58,6 +63,9 @@ public class TigiInlinePlayer {
         final SharedPreferences prefs = prefs();
         if (prefs.contains(muteKey)) {
             return prefs.getBoolean(muteKey, false);
+        }
+        if (isSoundByDefault) {
+            return false;
         }
         try {
             final android.media.AudioManager audio = (android.media.AudioManager) org.telegram.messenger.ApplicationLoader.applicationContext.getSystemService(android.content.Context.AUDIO_SERVICE);

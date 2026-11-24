@@ -19,8 +19,6 @@ import java.util.Collections;
  */
 public final class NilakAsk {
 
-    // Nilak's bot posts anonymous questions on the boards it helps run (it answers /askanon in a private chat)
-    public static final String BOT_USERNAME = "NilakAppBot";
     // the topics read at a time, newest first
     private static final int MAX_QUESTIONS = 40;
     private static final int GENERAL_TOPIC_ID = 1;
@@ -74,8 +72,8 @@ public final class NilakAsk {
 
     /**
      * Admin: a new Ask board for the community. A group with topics named after it, where members may create topics
-     * (ask) but group info and pins stay with admins, linked to the community; the bot joins as a topic admin so it can
-     * post anonymous questions. onDone gets the new board, or null.
+     * (ask) but group info and pins stay with admins, linked to the community. No bot or other member is added.
+     * onDone gets the new board, or null.
      */
     public static void createBoard(BaseFragment fragment, TLRPC.Chat community, String title, Utilities.Callback<TLRPC.Chat> onDone) {
         final int account = fragment.getCurrentAccount();
@@ -100,28 +98,11 @@ public final class NilakAsk {
                 rights.pin_messages = true;
                 rights.manage_topics = false;
                 controller.setDefaultBannedRole(board.id, rights, true, fragment);
-                addBotToBoard(fragment, board.id);
                 controller.linkCommunity(-board.id, community.id, false, (res, linkError) -> AndroidUtilities.runOnUIThread(() -> {
                     controller.loadFullChat(community.id, 0, true);
                     onDone.run(linkError == null ? board : null);
                 }));
             });
         }, ConnectionsManager.RequestFlagFailOnServerErrors);
-    }
-
-    /** Makes the bot a board admin that may create topics, so it can post anonymous questions. */
-    private static void addBotToBoard(BaseFragment fragment, long boardId) {
-        final int account = fragment.getCurrentAccount();
-        MessagesController.getInstance(account).getUserNameResolver().resolve(BOT_USERNAME, id -> {
-            final TLRPC.User bot = id != null ? MessagesController.getInstance(account).getUser(id) : null;
-            if (bot == null) {
-                return;
-            }
-            final TLRPC.TL_chatAdminRights rights = new TLRPC.TL_chatAdminRights();
-            rights.manage_topics = true;
-            rights.delete_messages = true;
-            MessagesController.getInstance(account).setUserAdminRole(boardId, bot, rights, "Nilak", false,
-                fragment, true, false, null, null);
-        });
     }
 }

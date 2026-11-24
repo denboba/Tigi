@@ -530,8 +530,7 @@ public class TigiPosting {
                 }
                 final TLRPC.Chat chat = updates.chats.get(0);
                 prefs(account).edit().putLong(KEY_OWN, chat.id).putLong(KEY_LAST, chat.id).apply();
-                // comments on from the first post; a failure here only means no comments yet
-                createDiscussionGroup(account, chat, group -> {}, message -> {});
+                // No discussion group is made without asking: comments are turned on from a post's comments
                 setPersonalChannelOnce(account);
                 if (TextUtils.isEmpty(publicUsername)) {
                     ensureNilakIdentity(account);

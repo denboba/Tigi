@@ -156,7 +156,8 @@ public class ReelsActivity extends TigiFeedBase implements MainTabsActivity.TabF
         final FrameLayout root = new FrameLayout(context);
         root.setBackgroundColor(0xFF000000);
 
-        inlinePlayer = new TigiInlinePlayer(currentAccount); // the same sound choice as the feeds
+        // Reels play with sound until the person mutes them; that choice is kept apart from the feeds' videos
+        inlinePlayer = new TigiInlinePlayer(currentAccount, TigiInlinePlayer.KEY_REELS_MUTED, true);
         inlinePlayer.setFitInside(true);
         inlinePlayer.setCropTall(true);
 

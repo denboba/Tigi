@@ -44,6 +44,8 @@ public class TigiOnboardingActivity extends BaseFragment {
 
     private static final String KEY_DONE = "nilak_onboarding_done";
     private static final int MIN_FOLLOWED = 3;
+    // Home and Reels need a few channels: the channels step finishes only after this many follows
+    private static final int REQUIRED_FOLLOWS = 2;
 
     private static final int[] INTERESTS = {
         R.string.NilakInterestNews, R.string.NilakInterestFootball, R.string.NilakInterestMusic, R.string.NilakInterestComedy,
@@ -64,6 +66,8 @@ public class TigiOnboardingActivity extends BaseFragment {
     private TextView subtitleView;
     private TextView continueButton;
     private View progressBar;
+    private TextView skipButton;
+    private boolean isSuggestionsLoaded;
 
     /** Whether to show first run now: never done, flag on, and the user follows fewer than three channels. */
     public static boolean shouldShow(int account) {
@@ -127,13 +131,15 @@ public class TigiOnboardingActivity extends BaseFragment {
         continueButton.setBackground(TigiStyle.primaryPill(14));
         continueButton.setOnClickListener(v -> next());
         column.addView(continueButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 50, 0, 12, 0, 0));
-        final TextView skip = new TextView(context);
-        skip.setText(LocaleController.getString(R.string.NilakSkipForNow));
-        skip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        skip.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
-        skip.setGravity(Gravity.CENTER);
-        skip.setOnClickListener(v -> finish());
-        column.addView(skip, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44));
+        // Skipping is offered only when no suggestions could be loaded, so nobody is stuck here
+        skipButton = new TextView(context);
+        skipButton.setText(LocaleController.getString(R.string.NilakSkipForNow));
+        skipButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        skipButton.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+        skipButton.setGravity(Gravity.CENTER);
+        skipButton.setOnClickListener(v -> finish());
+        skipButton.setVisibility(View.GONE);
+        column.addView(skipButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44));
 
         root.addView(column, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         fragmentView = root;
@@ -149,10 +155,8 @@ public class TigiOnboardingActivity extends BaseFragment {
             }
             return false;
         }
-        if (invoked) {
-            markDone(currentAccount);
-        }
-        return super.onBackPressed(invoked);
+        // First run is finished by following channels, not by going back
+        return false;
     }
 
     private void updateProgress() {
@@ -168,6 +172,7 @@ public class TigiOnboardingActivity extends BaseFragment {
 
     private void showInterests() {
         step = 0;
+        skipButton.setVisibility(View.GONE);
         updateProgress();
         titleView.setText(LocaleController.getString(R.string.NilakOnboardingTitle));
         subtitleView.setText(LocaleController.getString(R.string.NilakOnboardingText));
@@ -240,8 +245,11 @@ public class TigiOnboardingActivity extends BaseFragment {
             continueButton.setText(LocaleController.getString(R.string.NilakContinue));
             continueButton.setAlpha(picked.isEmpty() ? 0.5f : 1f);
         } else {
-            continueButton.setText(followedNow > 0 ? LocaleController.getString(R.string.NilakDone) : LocaleController.getString(R.string.NilakContinue));
-            continueButton.setAlpha(1f);
+            final int missing = requiredFollows() - followedNow;
+            continueButton.setText(missing > 0
+                ? LocaleController.formatPluralString("NilakOnboardingFollowMore", missing)
+                : LocaleController.getString(R.string.NilakDone));
+            continueButton.setAlpha(missing > 0 ? 0.5f : 1f);
         }
     }
 
@@ -255,15 +263,21 @@ public class TigiOnboardingActivity extends BaseFragment {
                 TigiRegion.set(TigiRegion.country(), TigiRegion.language());
             }
             showSuggestions();
-        } else {
+        } else if (followedNow >= requiredFollows()) {
             finish();
         }
+    }
+
+    /** Two follows, or every suggestion when fewer could be found */
+    private int requiredFollows() {
+        return isSuggestionsLoaded ? Math.min(REQUIRED_FOLLOWS, suggestions.size()) : REQUIRED_FOLLOWS;
     }
 
     /* step 2: suggested channels */
 
     private void showSuggestions() {
         step = 1;
+        isSuggestionsLoaded = false;
         updateProgress();
         titleView.setText(LocaleController.getString(R.string.TigiSuggestedTitle));
         subtitleView.setText(LocaleController.getString(R.string.NilakOnboardingFollowText));
@@ -335,6 +349,9 @@ public class TigiOnboardingActivity extends BaseFragment {
             return;
         }
         body.removeAllViews();
+        isSuggestionsLoaded = true;
+        updateContinue();
+        skipButton.setVisibility(suggestions.isEmpty() ? View.VISIBLE : View.GONE);
         if (suggestions.isEmpty()) {
             final TextView empty = new TextView(getParentActivity());
             empty.setText(LocaleController.getString(R.string.NilakOnboardingNothing));

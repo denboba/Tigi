@@ -10901,7 +10901,9 @@
     <string name="NilakSkipForNow">Skip for now</string>
     <string name="NilakOnboardingTitle">What do you want to see?</string>
     <string name="NilakOnboardingText">Pick a few topics. We\'ll find channels for your Home.</string>
-    <string name="NilakOnboardingFollowText">Follow a few to fill your Home. You can change this any time.</string>
+    <string name="NilakOnboardingFollowText">Follow at least two to fill your Home and Reels. You can unfollow any time.</string>
+    <string name="NilakOnboardingFollowMore_one">Follow %1$d more</string>
+    <string name="NilakOnboardingFollowMore_other">Follow %1$d more</string>
     <string name="NilakOnboardingNothing">No suggestions right now. You can find channels later in Explore.</string>
     <string name="NilakContinue">Continue</string>
     <string name="NilakDone">Done</string>

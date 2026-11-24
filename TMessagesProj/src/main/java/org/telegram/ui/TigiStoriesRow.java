@@ -40,6 +40,10 @@ import java.util.ArrayList;
  */
 public class TigiStoriesRow extends HorizontalScrollView {
 
+    private static final int STORY_ITEM_WIDTH = 68;
+    private static final int STORY_RING_SIZE = 60;
+    private static final int STORY_AVATAR_SIZE = 50;
+
     private final BaseFragment fragment;
     private final LinearLayout items;
     private final ArrayList<Long> peerIds = new ArrayList<>();
@@ -51,7 +55,7 @@ public class TigiStoriesRow extends HorizontalScrollView {
         setOverScrollMode(OVER_SCROLL_NEVER);
         items = new LinearLayout(context);
         items.setOrientation(LinearLayout.HORIZONTAL);
-        items.setPadding(dp(8), dp(4), dp(8), dp(8));
+        items.setPadding(dp(8), dp(2), dp(8), dp(6));
         addView(items, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
         setVisibility(GONE);
     }
@@ -92,7 +96,7 @@ public class TigiStoriesRow extends HorizontalScrollView {
         final TLRPC.User self = UserConfig.getInstance(account).getCurrentUser();
         final boolean hasOwn = controller.hasSelfStories();
         if (self != null && (hasOwn || TigiPosting.storiesOffered(account))) {
-            items.addView(createSelfItem(self, hasOwn, hasOwn && controller.hasUnreadStories(self.id)), LayoutHelper.createLinear(76, LayoutHelper.WRAP_CONTENT));
+            items.addView(createSelfItem(self, hasOwn, hasOwn && controller.hasUnreadStories(self.id)), LayoutHelper.createLinear(STORY_ITEM_WIDTH, LayoutHelper.WRAP_CONTENT));
         }
         for (int i = 0; i < peerIds.size(); i++) {
             final long did = peerIds.get(i);
@@ -100,7 +104,7 @@ public class TigiStoriesRow extends HorizontalScrollView {
             if (peer == null) {
                 continue;
             }
-            items.addView(createItem(peer, did, i < live.size() + unread.size()), LayoutHelper.createLinear(76, LayoutHelper.WRAP_CONTENT));
+            items.addView(createItem(peer, did, i < live.size() + unread.size()), LayoutHelper.createLinear(STORY_ITEM_WIDTH, LayoutHelper.WRAP_CONTENT));
         }
         setVisibility(items.getChildCount() > 0 ? VISIBLE : GONE);
     }
@@ -129,7 +133,7 @@ public class TigiStoriesRow extends HorizontalScrollView {
             badge.setShape(android.graphics.drawable.GradientDrawable.OVAL);
             badge.setStroke(dp(2), TigiLilac.on() ? TigiLilac.pageTop() : Theme.getColor(Theme.key_windowBackgroundWhite));
             plus.setBackground(badge);
-            avatarFrame.addView(plus, LayoutHelper.createFrame(22, 22, Gravity.BOTTOM | Gravity.RIGHT, 0, 0, 4, 4));
+            avatarFrame.addView(plus, LayoutHelper.createFrame(20, 20, Gravity.BOTTOM | Gravity.RIGHT, 0, 0, 3, 3));
         }
         item.setContentDescription(LocaleController.getString(hasOwn ? R.string.TigiYourStory : R.string.TigiAddStory));
         item.setOnClickListener(v -> {
@@ -154,28 +158,28 @@ public class TigiStoriesRow extends HorizontalScrollView {
 
         final boolean live = TigiLive.hasLiveStory(fragment.getCurrentAccount(), did);
         final FrameLayout avatarFrame = new FrameLayout(context);
-        avatarFrame.addView(new RingView(context, unread, live), LayoutHelper.createFrame(66, 66, Gravity.CENTER));
+        avatarFrame.addView(new RingView(context, unread, live), LayoutHelper.createFrame(STORY_RING_SIZE, STORY_RING_SIZE, Gravity.CENTER));
         final BackupImageView avatar = new BackupImageView(context);
-        avatar.setRoundRadius(dp(28));
+        avatar.setRoundRadius(dp(STORY_AVATAR_SIZE / 2f));
         final AvatarDrawable avatarDrawable = new AvatarDrawable();
         avatarDrawable.setInfo(fragment.getCurrentAccount(), peer);
         avatar.setForUserOrChat(peer, avatarDrawable);
-        avatarFrame.addView(avatar, LayoutHelper.createFrame(56, 56, Gravity.CENTER));
+        avatarFrame.addView(avatar, LayoutHelper.createFrame(STORY_AVATAR_SIZE, STORY_AVATAR_SIZE, Gravity.CENTER));
         if (live) {
             avatarFrame.addView(liveTag(context), LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 16, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         }
-        item.addView(avatarFrame, LayoutHelper.createLinear(66, 66, Gravity.CENTER_HORIZONTAL, 0, 2, 0, 0));
+        item.addView(avatarFrame, LayoutHelper.createLinear(STORY_RING_SIZE, STORY_RING_SIZE, Gravity.CENTER_HORIZONTAL, 0, 2, 0, 0));
 
         final String name = DialogObject.getDialogTitle(peer);
         final TextView nameView = new TextView(context);
         nameView.setText(name);
-        nameView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+        nameView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
         nameView.setTextColor(Theme.getColor(unread ? Theme.key_windowBackgroundWhiteBlackText : Theme.key_windowBackgroundWhiteGrayText));
         nameView.setSingleLine(true);
         nameView.setEllipsize(TextUtils.TruncateAt.END);
         nameView.setGravity(Gravity.CENTER);
         nameView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        item.addView(nameView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 4, 4, 4, 0));
+        item.addView(nameView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 2, 3, 2, 0));
 
         item.setContentDescription(live ? name + ", " + LocaleController.getString(R.string.TigiLiveBadge)
             : LocaleController.formatString(unread ? R.string.TigiStoryUnread : R.string.TigiStorySeen, name));

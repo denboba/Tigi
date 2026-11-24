@@ -61,6 +61,8 @@ import java.util.HashMap;
 public class TigiProfileActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
     private static final int TAB_POSTS = 0;
+    private static final int PROFILE_AVATAR_SIZE = 76;
+    private static final int PROFILE_BUTTON_HEIGHT = 34;
     private static final int TAB_REELS = 1;
     private static final int TAB_SAVED = 2;
     /** "With you": what you and this person shared in your chat (the old Reels slot; reels are in Posts now). */
@@ -225,7 +227,7 @@ public class TigiProfileActivity extends BaseFragment implements NotificationCen
     private TextView topTitle;
     private ImageView settingsButton;
     private ImageView regionButton;
-    private ImageView telegramProfileButton;
+    private static final int TOP_ICON_SIZE = 40;
 
     /** The tab page's bar: @username (or name) with Telegram's full profile and Settings. */
     private View createTopBar(Context context) {
@@ -248,22 +250,20 @@ public class TigiProfileActivity extends BaseFragment implements NotificationCen
             topTitle.setOnClickListener(v -> openAccountSelector());
             topTitle.setCompoundDrawablePadding(dp(2));
         }
-        bar.addView(topTitle, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 56, Gravity.TOP | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT), LocaleController.isRTL ? 160 : 16, 0, LocaleController.isRTL ? 16 : 160, 0));
+        bar.addView(topTitle, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 56, Gravity.TOP | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT), LocaleController.isRTL ? 104 : 16, 0, LocaleController.isRTL ? 16 : 104, 0));
 
         final LinearLayout icons = new LinearLayout(context);
         icons.setOrientation(LinearLayout.HORIZONTAL);
         if (self) {
-            telegramProfileButton = topIcon(context, R.drawable.msg_qrcode, R.string.TigiProfileAccount);
-            telegramProfileButton.setOnClickListener(v -> openInfo());
-            icons.addView(telegramProfileButton, LayoutHelper.createLinear(48, 48));
+            // Account and QR code is the first item of the ⋯ menu, so the bar keeps two buttons
             regionButton = topIcon(context, R.drawable.ic_ab_other, R.string.NilakMore);
             regionButton.setOnClickListener(v -> showNilakMenu());
-            icons.addView(regionButton, LayoutHelper.createLinear(48, 48));
+            icons.addView(regionButton, LayoutHelper.createLinear(TOP_ICON_SIZE, TOP_ICON_SIZE));
             settingsButton = topIcon(context, R.drawable.msg_settings, R.string.Settings);
             settingsButton.setOnClickListener(v -> presentFragment(new SettingsActivity()));
-            icons.addView(settingsButton, LayoutHelper.createLinear(48, 48));
+            icons.addView(settingsButton, LayoutHelper.createLinear(TOP_ICON_SIZE, TOP_ICON_SIZE));
         }
-        bar.addView(icons, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 48, Gravity.TOP | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT), 6, 4, 6, 0));
+        bar.addView(icons, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, TOP_ICON_SIZE, Gravity.TOP | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT), 8, 8, 8, 0));
         updateTopBar();
         return bar;
     }
@@ -299,9 +299,6 @@ public class TigiProfileActivity extends BaseFragment implements NotificationCen
         }
         if (settingsButton != null) {
             settingsButton.setColorFilter(filter);
-        }
-        if (telegramProfileButton != null) {
-            telegramProfileButton.setColorFilter(filter);
         }
     }
 
@@ -826,6 +823,7 @@ public class TigiProfileActivity extends BaseFragment implements NotificationCen
             return;
         }
         final CharSequence[] items = {
+            LocaleController.getString(R.string.TigiProfileAccount),
             LocaleController.getString(R.string.NilakContentRegion) + " · " + TigiRegion.summary(),
             LocaleController.getString(R.string.NilakDataSaver),
             LocaleController.getString(R.string.NilakApps),
@@ -833,24 +831,25 @@ public class TigiProfileActivity extends BaseFragment implements NotificationCen
             LocaleController.getString(R.string.NilakBriefReminder),
             LocaleController.getString(TigiLilac.flowers() ? R.string.NilakFlowersOn : R.string.NilakFlowersOff)
         };
-        final int[] icons = {R.drawable.msg_language, R.drawable.msg2_data, R.drawable.msg_bots, R.drawable.msg_contacts, R.drawable.msg_saved, R.drawable.msg_theme};
+        final int[] icons = {R.drawable.msg_qrcode, R.drawable.msg_language, R.drawable.msg2_data, R.drawable.msg_bots, R.drawable.msg_contacts, R.drawable.msg_saved, R.drawable.msg_theme};
         // the last item (lilac flowers) is retired
         final CharSequence[] shown = java.util.Arrays.copyOf(items, items.length - 1);
         final int[] shownIcons = java.util.Arrays.copyOf(icons, icons.length - 1);
         final org.telegram.ui.ActionBar.BottomSheet.Builder builder = new org.telegram.ui.ActionBar.BottomSheet.Builder(getParentActivity());
         builder.setItems(shown, shownIcons, (dialog, which) -> {
             switch (which) {
-                case 0:
+                case 0: openInfo(); break;
+                case 1:
                     TigiRegion.showPicker(this, () -> {
                         TigiPosting.clearSuggestedCache(currentAccount);
                         BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check, LocaleController.formatString(R.string.NilakContentFrom, TigiRegion.summary())).show();
                     });
                     break;
-                case 1: presentFragment(new TigiDataSaverActivity()); break;
-                case 2: TigiAppsActivity.open(this); break;
-                case 3: presentFragment(TigiTopicFeedActivity.of(TigiTopicFeedActivity.MODE_FRIENDS)); break;
-                case 4: TigiTopicFeedActivity.showReminderPicker(this); break;
-                case 5:
+                case 2: presentFragment(new TigiDataSaverActivity()); break;
+                case 3: TigiAppsActivity.open(this); break;
+                case 4: presentFragment(TigiTopicFeedActivity.of(TigiTopicFeedActivity.MODE_FRIENDS)); break;
+                case 5: TigiTopicFeedActivity.showReminderPicker(this); break;
+                case 6:
                     TigiLilac.setFlowers(!TigiLilac.flowers());
                     BulletinFactory.of(this).createSimpleBulletin(R.raw.contact_check,
                         LocaleController.getString(TigiLilac.flowers() ? R.string.NilakFlowersOn : R.string.NilakFlowersOff)).show();
@@ -1008,21 +1007,21 @@ public class TigiProfileActivity extends BaseFragment implements NotificationCen
                     });
                 }
             });
-            buttons.addView(primaryButton, LayoutHelper.createLinear(0, 36, 1f, 0, 0, 6, 0));
+            buttons.addView(primaryButton, LayoutHelper.createLinear(0, PROFILE_BUTTON_HEIGHT, 1f, 0, 0, 6, 0));
             messageButton = button(context);
             messageButton.setText(LocaleController.getString(user != null ? R.string.TigiProfileMessage : R.string.TigiOpenChatView));
             messageButton.setOnClickListener(v -> openMessage());
-            buttons.addView(messageButton, LayoutHelper.createLinear(0, 36, 1f, 0, 0, 6, 0));
+            buttons.addView(messageButton, LayoutHelper.createLinear(0, PROFILE_BUTTON_HEIGHT, 1f, 0, 0, 6, 0));
             shareButton = button(context);
             shareButton.setText(LocaleController.getString(self ? R.string.TigiProfileShareProfile : R.string.TigiProfileShare));
             shareButton.setOnClickListener(v -> shareProfile());
-            buttons.addView(shareButton, LayoutHelper.createLinear(0, 36, 1f, 0, 0, 6, 0));
+            buttons.addView(shareButton, LayoutHelper.createLinear(0, PROFILE_BUTTON_HEIGHT, 1f, 0, 0, 6, 0));
             infoButton = new ImageView(context);
             infoButton.setScaleType(ImageView.ScaleType.CENTER);
             infoButton.setImageResource(R.drawable.msg_info);
             infoButton.setContentDescription(LocaleController.getString(R.string.Info));
             infoButton.setOnClickListener(v -> openInfo());
-            buttons.addView(infoButton, LayoutHelper.createLinear(44, 36));
+            buttons.addView(infoButton, LayoutHelper.createLinear(44, PROFILE_BUTTON_HEIGHT));
             if (self) {
                 // Settings and Telegram's profile are in the top bar
                 infoButton.setVisibility(GONE);
@@ -1037,15 +1036,16 @@ public class TigiProfileActivity extends BaseFragment implements NotificationCen
 
             // The photo with the numbers beside it, name and bio under it (Instagram's compact header)
             top.setGravity(Gravity.CENTER_VERTICAL);
-            avatar.setLayoutParams(LayoutHelper.createLinear(84, 84, 0, 0, 8, 0));
+            avatar.setLayoutParams(LayoutHelper.createLinear(PROFILE_AVATAR_SIZE, PROFILE_AVATAR_SIZE, 0, 0, 8, 0));
             ((LinearLayout.LayoutParams) top.getLayoutParams()).topMargin = dp(4);
-            ((LinearLayout.LayoutParams) buttons.getLayoutParams()).topMargin = dp(12);
+            ((LinearLayout.LayoutParams) buttons.getLayoutParams()).topMargin = dp(10);
+            ((LinearLayout.LayoutParams) buttons.getLayoutParams()).bottomMargin = dp(8);
 
             // highlights: stories pinned to the profile
             highlights = new HighlightsRow(context);
             addView(highlights, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, -16, 0, -16, 6));
             if (self) {
-                addView(manageRow(context), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 0, 0, 10));
+                addView(manageRow(context), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44, 0, 0, 0, 8));
             }
             if (self && org.telegram.messenger.BuildVars.TIGI_COMMUNITIES_TAB) {
                 // the communities the person belongs to (Telegram tells only them)
@@ -1476,6 +1476,7 @@ public class TigiProfileActivity extends BaseFragment implements NotificationCen
         static final int TYPE_CHIPS = 4;
         static final int TYPE_ITEM = 5;
         static final int TYPE_GROUP = 6;
+        static final int TYPE_START = 7;
 
         boolean shared() {
             return tab == TAB_SHARED || tab == TAB_SAVED;
@@ -1515,7 +1516,11 @@ public class TigiProfileActivity extends BaseFragment implements NotificationCen
                 if (shared() && (chip != CHIP_BOOKMARKS)) {
                     return sharedLoading || !sharedEnd ? TYPE_LOADING : TYPE_STATE;
                 }
-                return loading[tab] || (!reachedEnd[tab] && errorText == null) ? TYPE_LOADING : TYPE_STATE;
+                if (loading[tab] || (!reachedEnd[tab] && errorText == null)) {
+                    return TYPE_LOADING;
+                }
+                // The own profile without posts shows what to do first instead of an empty grid
+                return self && tab == TAB_POSTS && errorText == null ? TYPE_START : TYPE_STATE;
             }
             if (shared() && chip == CHIP_GROUPS) {
                 return TYPE_GROUP;
@@ -1557,6 +1562,9 @@ public class TigiProfileActivity extends BaseFragment implements NotificationCen
                 state.setPadding(dp(32), dp(36), dp(32), dp(48));
                 TigiLilac.decorateEmpty(state);
                 view = state;
+                view.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            } else if (viewType == TYPE_START) {
+                view = createStartPanel(parent.getContext());
                 view.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             } else if (viewType == TYPE_CHIPS) {
                 view = new ChipsRow(parent.getContext());
@@ -1615,6 +1623,74 @@ public class TigiProfileActivity extends BaseFragment implements NotificationCen
                 header.bind();
             }
         }
+    }
+
+    /** The own profile before its first post: the first things to do, each one tap away */
+    private View createStartPanel(Context context) {
+        final int ink = TigiLilac.on() ? TigiLilac.ink() : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
+        final int meta = TigiLilac.on() ? TigiLilac.meta() : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText);
+        final LinearLayout panel = new LinearLayout(context);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(16), dp(16), dp(16), dp(32));
+
+        final TextView title = new TextView(context);
+        title.setText(LocaleController.getString(R.string.NilakStartTitle));
+        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        title.setTypeface(TigiStyle.displayBold());
+        title.setTextColor(ink);
+        title.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
+        panel.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        final TextView subtitle = new TextView(context);
+        subtitle.setText(LocaleController.getString(R.string.NilakStartSubtitle));
+        subtitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        subtitle.setTextColor(meta);
+        subtitle.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
+        panel.addView(subtitle, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 10));
+
+        final LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Theme.createRoundRectDrawable(dp(18), TigiLilac.on() ? TigiLilac.card() : Theme.getColor(Theme.key_windowBackgroundGray)));
+        if (TigiLilac.on()) {
+            card.setElevation(dp(1));
+        }
+        card.addView(startRow(context, R.drawable.tigi_add_24, R.string.NilakStartPost, ink, () -> TigiCreateSheet.openCompose(this)));
+        card.addView(startRow(context, R.drawable.msg_camera, R.string.TigiAddStory, ink, () -> TigiPosting.openStoryRecorder(this)));
+        card.addView(startRow(context, R.drawable.msg_contacts, R.string.NilakStartFriends, ink, () -> presentFragment(TigiTopicFeedActivity.of(TigiTopicFeedActivity.MODE_FRIENDS))));
+        card.addView(startRow(context, R.drawable.msg_edit, R.string.TigiProfileEdit, ink, () -> presentFragment(new TigiEditProfileActivity())));
+        card.addView(startRow(context, R.drawable.msg_bots, R.string.NilakApps, ink, () -> TigiAppsActivity.open(this)));
+        panel.addView(card, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        return panel;
+    }
+
+    private View startRow(Context context, int icon, int text, int ink, Runnable action) {
+        final LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), 0, dp(12), 0);
+        row.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ALL));
+        row.setOnClickListener(v -> action.run());
+        final ImageView iconView = new ImageView(context);
+        iconView.setScaleType(ImageView.ScaleType.CENTER);
+        iconView.setImageResource(icon);
+        iconView.setColorFilter(new PorterDuffColorFilter(TigiStyle.accent(), PorterDuff.Mode.SRC_IN));
+        iconView.setBackground(Theme.createRoundRectDrawable(dp(10), Theme.multAlpha(TigiStyle.accent(), 0.12f)));
+        final TextView label = new TextView(context);
+        label.setText(LocaleController.getString(text));
+        label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        label.setTextColor(ink);
+        label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        label.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
+        // The app lays out right-to-left by hand: the icon goes on the right
+        if (LocaleController.isRTL) {
+            row.addView(label, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, Gravity.CENTER_VERTICAL, 0, 0, 12, 0));
+            row.addView(iconView, LayoutHelper.createLinear(30, 30));
+        } else {
+            row.addView(iconView, LayoutHelper.createLinear(30, 30));
+            row.addView(label, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, Gravity.CENTER_VERTICAL, 12, 0, 0, 0));
+        }
+        row.setLayoutParams(LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
+        return row;
     }
 
     /* the grid: rows of three, and every few rows a video standing two rows tall, alternating sides */

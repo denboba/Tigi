@@ -322,6 +322,9 @@ public class NilakCommunitiesActivity extends TigiFeedBase implements MainTabsAc
     }
 
     private static final int CARD_GAP = 8;
+    private static final int COMMUNITY_AVATAR_SIZE = 44;
+    // The channel or group mark before a chat's name (dp)
+    private static final int CHAT_KIND_ICON_SIZE = 16;
     private static final String KEY_OPEN = "nilak_community_open_";
 
     /** Open when the person opened it last time; otherwise open while it has unread messages or is the only one */
@@ -376,6 +379,15 @@ public class NilakCommunitiesActivity extends TigiFeedBase implements MainTabsAc
                 }
             }
         }
+        if (card.getChildCount() == 2) {
+            // Header and divider only: no chat the person can see yet
+            final TextView empty = new TextView(context);
+            empty.setText(LocaleController.getString(R.string.NilakCommunityNoChats));
+            empty.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+            empty.setTextColor(metaColor());
+            empty.setPadding(dp(20), dp(12), dp(20), dp(12));
+            card.addView(empty, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        }
         final View actions = createActions(community, board);
         if (actions != null) {
             card.addView(actions, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
@@ -391,7 +403,7 @@ public class NilakCommunitiesActivity extends TigiFeedBase implements MainTabsAc
         final LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(12), dp(10), dp(6), dp(10));
+        row.setPadding(dp(12), dp(8), dp(4), dp(8));
         row.setBackground(Theme.createRadSelectorDrawable(Theme.multAlpha(TigiStyle.accent(), 0.10f), cardRadius(), open ? 0 : cardRadius()));
         // The community itself opens as Telegram shows it
         row.setOnClickListener(v -> openCommunity(community.id));
@@ -403,13 +415,13 @@ public class NilakCommunitiesActivity extends TigiFeedBase implements MainTabsAc
         avatarDrawable.setInfo(currentAccount, community);
         avatar.setForUserOrChat(community, avatarDrawable);
         avatar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        row.addView(avatar, LayoutHelper.createLinear(48, 48));
+        row.addView(avatar, LayoutHelper.createLinear(COMMUNITY_AVATAR_SIZE, COMMUNITY_AVATAR_SIZE));
 
         final LinearLayout texts = new LinearLayout(context);
         texts.setOrientation(LinearLayout.VERTICAL);
         final TextView name = new TextView(context);
         name.setText(community.title);
-        name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f);
         name.setTypeface(TigiStyle.displayBold());
         name.setTextColor(ink);
         name.setSingleLine(true);
@@ -426,6 +438,18 @@ public class NilakCommunitiesActivity extends TigiFeedBase implements MainTabsAc
         final MessagesController.UnreadCounts unread = getMessagesController().getCommunityUnreadCount(community.id);
         final TextView badge = badge(context, unread.unreadCount, !unread.hasUnmutedUnreadDialogs);
         row.addView(badge, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 22, Gravity.CENTER_VERTICAL, 0, 0, 2, 0));
+
+        // Managing the community (add an Ask board or a chat, settings) is one menu, for those Telegram allows
+        if (canManage(community)) {
+            final ImageView more = new ImageView(context);
+            more.setScaleType(ImageView.ScaleType.CENTER);
+            more.setImageResource(R.drawable.ic_ab_other);
+            more.setColorFilter(new PorterDuffColorFilter(metaColor(), PorterDuff.Mode.SRC_IN));
+            more.setBackground(Theme.createSelectorDrawable(Theme.multAlpha(TigiStyle.accent(), 0.12f), Theme.RIPPLE_MASK_CIRCLE_20DP));
+            more.setContentDescription(LocaleController.getString(R.string.AccDescrMoreOptions));
+            more.setOnClickListener(v -> showCommunityOptions(community, v));
+            row.addView(more, LayoutHelper.createLinear(40, 40, Gravity.CENTER_VERTICAL));
+        }
 
         // The arrow opens and closes the card
         final ImageView arrow = new ImageView(context);
@@ -502,6 +526,15 @@ public class NilakCommunitiesActivity extends TigiFeedBase implements MainTabsAc
         final TextView name = new TextView(context);
         name.setText(peer.chat != null ? peer.chat.title : UserObject.getUserName(peer.user));
         name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f);
+        if (peer.chat != null) {
+            // A small mark tells channels from groups, as in Telegram's chat list
+            final android.graphics.drawable.Drawable kind = androidx.core.content.ContextCompat.getDrawable(context,
+                ChatObject.isChannelAndNotMegaGroup(peer.chat) ? R.drawable.msg_channel : R.drawable.msg_groups).mutate();
+            kind.setColorFilter(new PorterDuffColorFilter(metaColor(), PorterDuff.Mode.SRC_IN));
+            kind.setBounds(0, 0, dp(CHAT_KIND_ICON_SIZE), dp(CHAT_KIND_ICON_SIZE));
+            name.setCompoundDrawables(LocaleController.isRTL ? null : kind, null, LocaleController.isRTL ? kind : null, null);
+            name.setCompoundDrawablePadding(dp(4));
+        }
         name.setTypeface(TigiStyle.displayBold());
         name.setTextColor(inkColor());
         name.setSingleLine(true);
@@ -546,25 +579,21 @@ public class NilakCommunitiesActivity extends TigiFeedBase implements MainTabsAc
         return row;
     }
 
-    /** Ask, Add chat and Settings under an open community, each only where Telegram allows it */
+    /** Ask under an open community that has an Ask board; managing the community is in the header's menu */
     private View createActions(TLRPC.Chat community, TLRPC.Chat board) {
-        final Context context = listCard.getContext();
-        final LinearLayout actions = new LinearLayout(context);
+        if (board == null) {
+            return null;
+        }
+        final LinearLayout actions = new LinearLayout(listCard.getContext());
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setPadding(dp(14), dp(4), dp(14), dp(12));
-        if (board != null) {
-            addAction(actions, R.drawable.msg_topics, LocaleController.getString(R.string.NilakAskShort), () -> openChat(board));
-        } else if (ChatObject.canAddChatToCommunity(community)) {
-            addAction(actions, R.drawable.msg_topics, LocaleController.getString(R.string.NilakAskAddBoard), () -> addBoard(community));
-        }
-        if (ChatObject.canAddChatToCommunity(community)) {
-            addAction(actions, R.drawable.msg_groups_create, LocaleController.getString(R.string.CommunityMenuAddChat), () ->
-                org.telegram.ui.community.CommunityUtils.showChatsToAddToCommunity(addChatProgress, this, currentAccount, community));
-        }
-        if (ChatObject.hasAdminRights(community)) {
-            addAction(actions, R.drawable.msg_settings, LocaleController.getString(R.string.CommunityMenuSettings), () -> openSettings(community));
-        }
-        return actions.getChildCount() > 0 ? actions : null;
+        addAction(actions, R.drawable.msg_topics, LocaleController.getString(R.string.NilakAskShort), () -> openChat(board));
+        return actions;
+    }
+
+    /** Whether Telegram lets the person add an Ask board, add chats or change settings in this community */
+    private static boolean canManage(TLRPC.Chat community) {
+        return ChatObject.canAddChatToCommunity(community) || ChatObject.hasAdminRights(community);
     }
 
     private final org.telegram.ui.ActionBar.AlertDialog[] addChatProgress = new org.telegram.ui.ActionBar.AlertDialog[1];
@@ -674,12 +703,16 @@ public class NilakCommunitiesActivity extends TigiFeedBase implements MainTabsAc
         NilakCommunitySheets.openCommunity(this, communityId);
     }
 
-    /** Long press on a community: Telegram's settings for admins, and the Ask board when it has none yet. */
+    /** The community's menu (its ⋯ button or a long press): open it, and for admins add an Ask board or a chat, settings */
     private boolean showCommunityOptions(TLRPC.Chat community, View anchor) {
         final org.telegram.ui.Components.ItemOptions options = org.telegram.ui.Components.ItemOptions.makeOptions(this, anchor);
         options.add(R.drawable.msg_openin, LocaleController.getString(R.string.Open), () -> openCommunity(community.id));
         if (NilakAsk.findBoard(currentAccount, community.id) == null && ChatObject.canAddChatToCommunity(community)) {
             options.add(R.drawable.msg_topics, LocaleController.getString(R.string.NilakAskAddBoard), () -> addBoard(community));
+        }
+        if (ChatObject.canAddChatToCommunity(community)) {
+            options.add(R.drawable.msg_groups_create, LocaleController.getString(R.string.CommunityMenuAddChat), () ->
+                org.telegram.ui.community.CommunityUtils.showChatsToAddToCommunity(addChatProgress, this, currentAccount, community));
         }
         if (ChatObject.hasAdminRights(community)) {
             options.add(R.drawable.msg_settings, LocaleController.getString(R.string.CommunityMenuSettings), () -> openSettings(community));

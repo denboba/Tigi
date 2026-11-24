@@ -1314,6 +1314,8 @@ public abstract class TigiFeedBase extends BaseFragment implements NotificationC
     }
 
     /** Width / height of a photo or video, from its thumbnail or the video's own size; 1 when unknown. */
+    private static final float MAX_MEDIA_SCREEN_SHARE = 0.6f;
+
     protected static float mediaRatio(MessageObject message) {
         final TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(message.photoThumbs, AndroidUtilities.getPhotoSize());
         if (size != null && size.w > 0 && size.h > 0) {
@@ -1970,15 +1972,15 @@ public abstract class TigiFeedBase extends BaseFragment implements NotificationC
             final LinearLayout headerRow = new LinearLayout(context);
             headerRow.setOrientation(HORIZONTAL);
             headerRow.setGravity(Gravity.CENTER_VERTICAL);
-            headerRow.setPadding(dp(12), dp(10), dp(12), dp(10));
+            headerRow.setPadding(dp(12), dp(8), dp(12), dp(8));
             avatarView = new BackupImageView(context);
-            final int avatarSize = TigiLilac.on() ? 40 : 32;
+            final int avatarSize = TigiLilac.on() ? 36 : 32;
             avatarView.setRoundRadius(dp(avatarSize / 2f));
             headerRow.addView(avatarView, LayoutHelper.createLinear(avatarSize, avatarSize));
             final LinearLayout names = new LinearLayout(context);
             names.setOrientation(VERTICAL);
             nameView = new TextView(context);
-            nameView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, TigiLilac.on() ? 15 : 14);
+            nameView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             nameView.setTypeface(TigiStyle.displayBold());
             nameView.setTextColor(inkColor());
             nameView.setSingleLine(true);
@@ -2405,7 +2407,8 @@ public abstract class TigiFeedBase extends BaseFragment implements NotificationC
                 float ratio = mediaRatio(first);
                 ratio = Math.max(0.8f, Math.min(1.91f, ratio));
                 final LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) mediaFrame.getLayoutParams();
-                params.height = (int) (width / ratio);
+                // Tall media is cropped so a post never fills the whole screen
+                params.height = Math.min((int) (width / ratio), (int) (AndroidUtilities.displaySize.y * MAX_MEDIA_SCREEN_SHARE));
                 mediaFrame.setLayoutParams(params);
                 photoAdapter.setItems(post.media);
                 pager.scrollToPosition(0);

@@ -119,17 +119,17 @@ public class HomeFeedActivity extends TigiFeedBase implements MainTabsActivity.T
             final int index = i;
             final TextView tab = new TextView(context);
             tab.setText(LocaleController.getString(modeNames[i]));
-            tab.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            tab.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             tab.setTypeface(TigiStyle.displayBold());
             tab.setGravity(Gravity.CENTER);
-            tab.setPadding(AndroidUtilities.dp(16), 0, AndroidUtilities.dp(16), 0);
+            tab.setPadding(AndroidUtilities.dp(14), 0, AndroidUtilities.dp(14), 0);
             tab.setOnClickListener(v -> onModeTab(index));
-            modeTabs.addView(tab, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 36, 0, 0, 8, 0));
+            modeTabs.addView(tab, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 32, 0, 0, 6, 0));
         }
         modeLabel.setVisibility(View.GONE);
         titleRow.setOnClickListener(null);
         titleRow.setClickable(false);
-        bar.addView(modeTabs, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 36, Gravity.TOP | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT), 16, 58, 16, 10));
+        bar.addView(modeTabs, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 32, Gravity.TOP | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT), 16, 54, 16, 8));
         bindModeTabs();
         searchButton = new ImageView(context);
         searchButton.setScaleType(ImageView.ScaleType.CENTER);
@@ -147,7 +147,7 @@ public class HomeFeedActivity extends TigiFeedBase implements MainTabsActivity.T
                 tabs.openChatsSearch();
             }
         });
-        bar.addView(searchButton, LayoutHelper.createFrame(48, 48, Gravity.TOP | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT), 6, 4, 6, 0));
+        bar.addView(searchButton, LayoutHelper.createFrame(40, 40, Gravity.TOP | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT), 8, 8, 8, 0));
         // Create lives here, like Instagram's "+", when the bottom bar has Read or Communities in its place
         if ((BuildVars.TIGI_READ_TAB || BuildVars.TIGI_COMMUNITIES_TAB) && (BuildVars.TIGI_POST || BuildVars.TIGI_LIVE)) {
             createButton = new ImageView(context);
@@ -156,8 +156,8 @@ public class HomeFeedActivity extends TigiFeedBase implements MainTabsActivity.T
             createButton.setContentDescription(LocaleController.getString(R.string.TigiCreate));
             createButton.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), Theme.RIPPLE_MASK_CIRCLE_20DP));
             createButton.setOnClickListener(v -> TigiCreateSheet.openCompose(this));
-            final int offset = BuildVars.TIGI_ACTIVITY ? 102 : 54;
-            bar.addView(createButton, LayoutHelper.createFrame(48, 48, Gravity.TOP | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT), LocaleController.isRTL ? offset : 6, 4, LocaleController.isRTL ? 6 : offset, 0));
+            final int offset = BuildVars.TIGI_ACTIVITY ? 88 : 48;
+            bar.addView(createButton, LayoutHelper.createFrame(40, 40, Gravity.TOP | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT), LocaleController.isRTL ? offset : 8, 8, LocaleController.isRTL ? 8 : offset, 0));
         }
         // Activity: what happened to the user's posts
         activityButton = new ImageView(context);
@@ -167,7 +167,7 @@ public class HomeFeedActivity extends TigiFeedBase implements MainTabsActivity.T
         activityButton.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), Theme.RIPPLE_MASK_CIRCLE_20DP));
         activityButton.setOnClickListener(v -> presentFragment(new TigiActivityActivity()));
         activityButton.setVisibility(BuildVars.TIGI_ACTIVITY ? View.VISIBLE : View.GONE);
-        bar.addView(activityButton, LayoutHelper.createFrame(48, 48, Gravity.TOP | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT), LocaleController.isRTL ? 54 : 6, 4, LocaleController.isRTL ? 6 : 54, 0));
+        bar.addView(activityButton, LayoutHelper.createFrame(40, 40, Gravity.TOP | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT), LocaleController.isRTL ? 48 : 8, 8, LocaleController.isRTL ? 8 : 48, 0));
         // how much is new in Activity: mentions, reactions to the person's messages and chats with new messages
         activityBadge = new TextView(context);
         activityBadge.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10);
@@ -179,7 +179,7 @@ public class HomeFeedActivity extends TigiFeedBase implements MainTabsActivity.T
         activityBadge.setBackground(Theme.createRoundRectDrawable(dp(9), TigiStyle.accent()));
         activityBadge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         activityBadge.setVisibility(View.GONE);
-        bar.addView(activityBadge, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 18, Gravity.TOP | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT), LocaleController.isRTL ? 58 : 0, 6, LocaleController.isRTL ? 0 : 58, 0));
+        bar.addView(activityBadge, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 18, Gravity.TOP | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT), LocaleController.isRTL ? 50 : 0, 6, LocaleController.isRTL ? 0 : 50, 0));
         header.addView(bar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP));
         // the stories row sits right under the bar, whose height includes the status bar
         bar.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
@@ -256,8 +256,8 @@ public class HomeFeedActivity extends TigiFeedBase implements MainTabsActivity.T
             final boolean on = i == 0 && !following || i == 1 && following;
             tab.setSelected(on);
             tab.setTextColor(on ? 0xFFFFFFFF : ink);
-            tab.setBackground(on ? TigiStyle.primaryPill(18)
-                : Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(18), TigiLilac.on() ? TigiLilac.chip() : Theme.getColor(Theme.key_windowBackgroundGray), Theme.multAlpha(TigiStyle.accent(), 0.15f)));
+            tab.setBackground(on ? TigiStyle.primaryPill(16)
+                : Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(16), TigiLilac.on() ? TigiLilac.chip() : Theme.getColor(Theme.key_windowBackgroundGray), Theme.multAlpha(TigiStyle.accent(), 0.15f)));
         }
     }
 

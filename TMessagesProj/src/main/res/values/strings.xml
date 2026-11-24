@@ -10961,6 +10961,11 @@
     <string name="NilakShowChats">Show chats</string>
     <string name="NilakHideChats">Hide chats</string>
     <string name="NilakWatchLive">Watch live</string>
+    <string name="NilakStartTitle">Get started</string>
+    <string name="NilakStartSubtitle">Your posts show here once you share one.</string>
+    <string name="NilakStartPost">Share your first post</string>
+    <string name="NilakStartFriends">Find friends</string>
+    <string name="NilakCommunityNoChats">No chats you can see here yet.</string>
     <string name="NilakRead">Read</string>
     <string name="NilakReadEmpty">No Barruu from your channels yet. Long posts and Barruu show here.</string>
     <string name="NilakText">Text</string>

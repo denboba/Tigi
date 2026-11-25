@@ -75,7 +75,8 @@ public final class TigiPush {
                 .setContentIntent(content)
                 .build();
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                service.startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING);
+                // The type the manifest declares for NotificationsService, as upstream
+                service.startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
             } else {
                 service.startForeground(NOTIFICATION_ID, notification);
             }

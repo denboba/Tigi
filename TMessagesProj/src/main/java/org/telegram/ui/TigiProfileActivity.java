@@ -61,6 +61,8 @@ import java.util.HashMap;
 public class TigiProfileActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
     private static final int TAB_POSTS = 0;
+    private static final int CREATOR_CARD_HEIGHT = 56;
+    private static final int DASHBOARD_SUMMARY_DAYS = 7;
     private static final int PROFILE_AVATAR_SIZE = 76;
     private static final int PROFILE_BUTTON_HEIGHT = 34;
     private static final int TAB_REELS = 1;
@@ -302,47 +304,101 @@ public class TigiProfileActivity extends BaseFragment implements NotificationCen
         }
     }
 
-    /** Your channels, groups and bots: a card of its own on the own profile, one tap from managing them */
-    private View manageRow(Context context) {
-        final int text = TigiLilac.on() ? TigiLilac.ink() : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
+    /** The own profile's two creator cards: the dashboard, and the channels, groups and bots the person manages */
+    private View creatorRow(Context context) {
         final LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(12), 0, dp(12), 0);
-        row.setBackground(Theme.createRoundRectDrawable(dp(18), TigiLilac.on() ? TigiLilac.card() : Theme.getColor(Theme.key_windowBackgroundGray)));
-        row.setForeground(Theme.createRadSelectorDrawable(Theme.getColor(Theme.key_listSelector), 18, 18));
-        if (TigiLilac.on()) {
-            row.setElevation(dp(1));
-        }
-        row.setOnClickListener(v -> presentFragment(new NilakManageActivity()));
-        final ImageView icon = new ImageView(context);
-        icon.setScaleType(ImageView.ScaleType.CENTER);
-        icon.setImageResource(R.drawable.msg_channel);
-        icon.setColorFilter(new PorterDuffColorFilter(TigiStyle.accent(), PorterDuff.Mode.SRC_IN));
-        icon.setBackground(Theme.createRoundRectDrawable(dp(10), Theme.multAlpha(TigiStyle.accent(), 0.12f)));
-        row.addView(icon, LayoutHelper.createLinear(30, 30));
-        final TextView title = new TextView(context);
-        title.setText(LocaleController.getString(R.string.NilakManage));
-        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        title.setTypeface(TigiStyle.displayBold());
-        title.setTextColor(text);
-        title.setSingleLine(true);
-        title.setEllipsize(TextUtils.TruncateAt.END);
-        row.addView(title, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, Gravity.CENTER_VERTICAL, 10, 0, 8, 0));
-        // How many channels, groups and communities the person runs
+        dashboardSummaryView = new TextView(context);
         manageCountView = new TextView(context);
-        manageCountView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        manageCountView.setTextColor(TigiLilac.on() ? TigiLilac.meta() : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
-        row.addView(manageCountView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL));
+        final View dashboard = halfCard(context, R.drawable.msg_stats, R.string.NilakDashboard, dashboardSummaryView,
+            () -> presentFragment(new TigiDashboardActivity()));
+        final View manage = halfCard(context, R.drawable.msg_channel, R.string.NilakManageShort, manageCountView,
+            () -> presentFragment(new NilakManageActivity()));
+        final boolean isRtl = LocaleController.isRTL;
+        row.addView(isRtl ? manage : dashboard, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 5, 0));
+        row.addView(isRtl ? dashboard : manage, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 5, 0, 0, 0));
         updateManageCount();
-        final ImageView arrow = new ImageView(context);
-        arrow.setScaleType(ImageView.ScaleType.CENTER);
-        arrow.setImageResource(R.drawable.msg_arrowright);
-        arrow.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon), PorterDuff.Mode.SRC_IN));
-        arrow.setScaleX(LocaleController.isRTL ? -1 : 1);
-        row.addView(arrow, LayoutHelper.createLinear(24, 24));
-        row.setContentDescription(title.getText());
+        updateDashboardSummary();
         return row;
+    }
+
+    /** A card with an icon, a title and one line under it */
+    private View halfCard(Context context, int icon, int title, TextView subtitle, Runnable onClick) {
+        final int text = TigiLilac.on() ? TigiLilac.ink() : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
+        final LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setMinimumHeight(dp(CREATOR_CARD_HEIGHT));
+        card.setPadding(dp(10), dp(8), dp(10), dp(8));
+        card.setBackground(Theme.createRoundRectDrawable(dp(18), TigiLilac.on() ? TigiLilac.card() : Theme.getColor(Theme.key_windowBackgroundGray)));
+        card.setForeground(Theme.createRadSelectorDrawable(Theme.getColor(Theme.key_listSelector), 18, 18));
+        if (TigiLilac.on()) {
+            card.setElevation(dp(1));
+        }
+        card.setOnClickListener(v -> onClick.run());
+        final ImageView iconView = new ImageView(context);
+        iconView.setScaleType(ImageView.ScaleType.CENTER);
+        iconView.setImageResource(icon);
+        iconView.setColorFilter(new PorterDuffColorFilter(TigiStyle.accent(), PorterDuff.Mode.SRC_IN));
+        iconView.setBackground(Theme.createRoundRectDrawable(dp(10), Theme.multAlpha(TigiStyle.accent(), 0.12f)));
+        final LinearLayout texts = new LinearLayout(context);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        final TextView titleView = new TextView(context);
+        titleView.setText(LocaleController.getString(title));
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        titleView.setTypeface(TigiStyle.displayBold());
+        titleView.setTextColor(text);
+        titleView.setSingleLine(true);
+        titleView.setEllipsize(TextUtils.TruncateAt.END);
+        subtitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+        subtitle.setTextColor(TigiLilac.on() ? TigiLilac.meta() : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+        subtitle.setSingleLine(true);
+        subtitle.setEllipsize(TextUtils.TruncateAt.END);
+        texts.addView(titleView);
+        texts.addView(subtitle);
+        if (LocaleController.isRTL) {
+            titleView.setGravity(Gravity.RIGHT);
+            subtitle.setGravity(Gravity.RIGHT);
+            card.addView(texts, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 8, 0));
+            card.addView(iconView, LayoutHelper.createLinear(30, 30));
+        } else {
+            card.addView(iconView, LayoutHelper.createLinear(30, 30));
+            card.addView(texts, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 8, 0, 0, 0));
+        }
+        card.setContentDescription(titleView.getText());
+        return card;
+    }
+
+    private TextView dashboardSummaryView;
+
+    /** "12.4K views this week" once the posts are counted; before the first post, what the dashboard is for */
+    private void updateDashboardSummary() {
+        if (dashboardSummaryView == null) {
+            return;
+        }
+        final TLRPC.Chat channel = TigiPosting.ownChannel(currentAccount);
+        final TigiCreatorStats.Data cached = TigiCreatorStats.cached(currentAccount);
+        if (channel == null) {
+            dashboardSummaryView.setText(LocaleController.getString(R.string.NilakDashboardHint));
+        } else if (cached != null) {
+            bindDashboardSummary(cached);
+        } else {
+            dashboardSummaryView.setText(LocaleController.getString(R.string.NilakDashboardHint));
+            TigiCreatorStats.load(currentAccount, channel, false, data -> {
+                if (!isFinishing()) {
+                    bindDashboardSummary(data);
+                }
+            });
+        }
+    }
+
+    private void bindDashboardSummary(TigiCreatorStats.Data data) {
+        if (dashboardSummaryView == null) {
+            return;
+        }
+        final int views = TigiCreatorStats.sumViews(TigiCreatorStats.inPeriod(data, getConnectionsManager().getCurrentTime(), DASHBOARD_SUMMARY_DAYS, 0));
+        dashboardSummaryView.setText(data.posts.isEmpty() ? LocaleController.getString(R.string.NilakDashboardHint)
+            : LocaleController.formatString(R.string.NilakDashboardWeekViews, LocaleController.formatShortNumber(views, null)));
     }
 
     private TextView manageCountView;
@@ -360,7 +416,7 @@ public class TigiProfileActivity extends BaseFragment implements NotificationCen
             return;
         }
         final int count = NilakManageActivity.countManaged(currentAccount);
-        manageCountView.setText(count > 0 ? LocaleController.formatShortNumber(count, null) : "");
+        manageCountView.setText(count > 0 ? LocaleController.formatPluralString("NilakManagedCount", count) : LocaleController.getString(R.string.NilakManageHint));
     }
 
     private void openAccountSelector() {
@@ -1045,7 +1101,7 @@ public class TigiProfileActivity extends BaseFragment implements NotificationCen
             highlights = new HighlightsRow(context);
             addView(highlights, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, -16, 0, -16, 6));
             if (self) {
-                addView(manageRow(context), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44, 0, 0, 0, 8));
+                addView(creatorRow(context), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 8));
             }
             if (self && org.telegram.messenger.BuildVars.TIGI_COMMUNITIES_TAB) {
                 // the communities the person belongs to (Telegram tells only them)
@@ -1200,6 +1256,7 @@ public class TigiProfileActivity extends BaseFragment implements NotificationCen
 
         private void bindSelf() {
             updateManageCount();
+            updateDashboardSummary();
             TigiIdentity.sync(currentAccount, false);
             final TLRPC.UserFull userFull = getMessagesController().getUserFull(user.id);
             final String about = userFull != null ? userFull.about : null;

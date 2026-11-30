@@ -32,7 +32,7 @@ import org.telegram.ui.TigiLilac;
 import org.telegram.ui.TigiStyle;
 
 /** Publish: how the article will look in the feed, a topic, who can find it, then one Publish button. */
-public class WriterPublishActivity extends BaseFragment implements org.telegram.messenger.NotificationCenter.NotificationCenterDelegate {
+public class WriterPublishActivity extends BaseFragment {
 
     private static final int[] TOPICS = {
         R.string.NilakInterestNews, R.string.NilakInterestTech, R.string.NilakTopicMarkets, R.string.NilakTopicPolitics,
@@ -41,56 +41,42 @@ public class WriterPublishActivity extends BaseFragment implements org.telegram.
 
     private final WriterActivity writer;
     private final WriterDoc doc;
-    private MessageObject editing;
+    private final MessageObject editing;
     private int topic = -1;
     private boolean showInRead = true;
     private boolean notifyFollowers;
     private LinearLayout chips;
     private TextView publishButton;
-    private boolean publishing;
-
-    /** The channel the article is being sent to while we wait for Telegram's answer (0 = not waiting). */
-    private long waitingDialog;
-    private boolean waitingEdit;
-
-    private final Runnable slowUpload = () -> {
-        if (waitingDialog != 0) {
-            // big articles keep uploading in the background: say so plainly and let the person go on
-            finishPublished(true);
-        }
-    };
+    private WriterSender sender;
 
     @Override
     public boolean onFragmentCreate() {
-        getNotificationCenter().addObserver(this, org.telegram.messenger.NotificationCenter.messageReceivedByServer);
-        getNotificationCenter().addObserver(this, org.telegram.messenger.NotificationCenter.messageSendError);
+        sender = new WriterSender(this, doc, editing, new WriterSender.Host() {
+            @Override
+            public void onBusy(boolean busy) {
+                setButtonBusy(busy);
+            }
+
+            @Override
+            public boolean isClosing() {
+                return isFinishing();
+            }
+
+            @Override
+            public void onSent(boolean isStillUploading) {
+                if (writer != null) {
+                    writer.published();
+                }
+                finishFragment();
+            }
+        });
         return super.onFragmentCreate();
     }
 
     @Override
     public void onFragmentDestroy() {
-        getNotificationCenter().removeObserver(this, org.telegram.messenger.NotificationCenter.messageReceivedByServer);
-        getNotificationCenter().removeObserver(this, org.telegram.messenger.NotificationCenter.messageSendError);
-        AndroidUtilities.cancelRunOnUIThread(slowUpload);
+        sender.release();
         super.onFragmentDestroy();
-    }
-
-    @Override
-    public void didReceivedNotification(int id, int account, Object... args) {
-        if (waitingDialog == 0) {
-            return;
-        }
-        if (id == org.telegram.messenger.NotificationCenter.messageReceivedByServer) {
-            final long did = args.length > 3 && args[3] instanceof Long ? (Long) args[3] : 0;
-            // only the Barruu file itself (polls of the Barruu are sent to the same chat just before it)
-            final boolean barruu = args.length > 2 && args[2] instanceof TLRPC.Message
-                && org.telegram.ui.TigiArticle.isArticle(new MessageObject(currentAccount, (TLRPC.Message) args[2], false, false));
-            if (did == waitingDialog && barruu) {
-                finishPublished(false);
-            }
-        } else if (id == org.telegram.messenger.NotificationCenter.messageSendError) {
-            failed(LocaleController.getString(R.string.NilakWriterSendFailed));
-        }
     }
 
     public WriterPublishActivity(WriterActivity writer, WriterDoc doc, MessageObject editing) {
@@ -236,94 +222,12 @@ public class WriterPublishActivity extends BaseFragment implements org.telegram.
     }
 
     private void publish() {
-        if (publishing) {
-            return;
-        }
-        if (editing == null && doc.editMessageId != 0) {
-            // a draft of an edit: find the published post first
-            publishing = true;
-            final TLRPC.Chat chat = doc.editDialogId < 0 ? getMessagesController().getChat(-doc.editDialogId) : null;
-            final org.telegram.tgnet.TLObject req;
-            if (chat != null && ChatObject.isChannel(chat)) {
-                final TLRPC.TL_channels_getMessages channelReq = new TLRPC.TL_channels_getMessages();
-                channelReq.channel = MessagesController.getInputChannel(chat);
-                channelReq.id.add(doc.editMessageId);
-                req = channelReq;
-            } else if (doc.editDialogId != 0) {
-                // groups and private chats keep their messages in one shared list
-                final TLRPC.TL_messages_getMessages plainReq = new TLRPC.TL_messages_getMessages();
-                plainReq.id.add(doc.editMessageId);
-                req = plainReq;
-            } else {
-                publishing = false;
-                doc.editMessageId = 0;
-                publish();
-                return;
-            }
-            getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                publishing = false;
-                if (response instanceof TLRPC.messages_Messages && !((TLRPC.messages_Messages) response).messages.isEmpty()
-                    && !(((TLRPC.messages_Messages) response).messages.get(0) instanceof TLRPC.TL_messageEmpty)) {
-                    final TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
-                    getMessagesController().putChats(res.chats, false);
-                    getMessagesController().putUsers(res.users, false);
-                    editing = new MessageObject(currentAccount, res.messages.get(0), false, false);
-                } else {
-                    // the post is gone: publish as a new article
-                    doc.editMessageId = 0;
-                }
-                publish();
-            }));
-            return;
-        }
-        if (editing != null) {
-            final long dialog = editing.getDialogId();
-            final TLRPC.Chat chat = dialog < 0 ? getMessagesController().getChat(-dialog) : null;
-            if (dialog > 0 || chat != null && (ChatObject.canPost(chat) || !ChatObject.isChannelAndNotMegaGroup(chat))) {
-                doneIn(dialog);
-                return;
-            }
-        }
-        if (doc.targetDialogId != 0) {
-            // started from a chat's attach menu (Barruu): it goes back there
-            doneIn(doc.targetDialogId);
-            return;
-        }
-        TigiCreateSheet.pickChannel(this, this::done);
-    }
-
-    private void done(TLRPC.Chat channel) {
-        if (channel == null || getParentActivity() == null) {
-            return;
-        }
-        doneIn(-channel.id);
-    }
-
-    private void doneIn(long dialogId) {
-        if (dialogId == 0 || getParentActivity() == null) {
-            return;
-        }
-        publishing = true;
-        setButtonBusy(true);
         final String topicName = topic >= 0 ? LocaleController.getString(TOPICS[topic]) : null;
-        waitingDialog = dialogId;
-        waitingEdit = editing != null;
-        // always a .nilak file: packed here, posted as a file, downloaded and read as a file
-        WriterExport.publish(currentAccount, dialogId, doc, topicName, showInRead, notifyFollowers, editing, handedOver -> {
-            if (isFinishing()) {
-                return;
+        sender.send(topicName, showInRead, notifyFollowers, () -> TigiCreateSheet.pickChannel(this, channel -> {
+            if (channel != null && getParentActivity() != null) {
+                sender.sendTo(-channel.id, topicName, showInRead, notifyFollowers);
             }
-            if (!handedOver) {
-                failed(LocaleController.getString(R.string.NilakArticleFailed));
-                return;
-            }
-            if (waitingEdit) {
-                // an edit replaces the file of an existing post: done once it is handed over
-                AndroidUtilities.runOnUIThread(() -> finishPublished(false), 1500);
-            } else {
-                AndroidUtilities.runOnUIThread(slowUpload, 90_000);
-            }
-        });
+        }));
     }
 
     private void setButtonBusy(boolean busy) {
@@ -334,35 +238,5 @@ public class WriterPublishActivity extends BaseFragment implements org.telegram.
         publishButton.setAlpha(busy ? 0.75f : 1f);
         publishButton.setText(LocaleController.getString(busy ? R.string.NilakWriterPublishingNow
             : doc.editMessageId != 0 ? R.string.NilakWriterUpdate : R.string.NilakWriterPublish));
-    }
-
-    /** Something went wrong: a dialog that stays until read, and the article stays as a draft. */
-    private void failed(String message) {
-        waitingDialog = 0;
-        publishing = false;
-        AndroidUtilities.cancelRunOnUIThread(slowUpload);
-        setButtonBusy(false);
-        if (getParentActivity() == null) {
-            return;
-        }
-        final org.telegram.ui.ActionBar.AlertDialog.Builder builder = new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity());
-        builder.setTitle(LocaleController.getString(R.string.NilakWriterNotPublished));
-        builder.setMessage(message + "\n\n" + LocaleController.getString(R.string.NilakWriterDraftKept));
-        builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
-        showDialog(builder.create());
-    }
-
-    private void finishPublished(boolean stillUploading) {
-        if (waitingDialog == 0 && !stillUploading) {
-            return;
-        }
-        waitingDialog = 0;
-        AndroidUtilities.cancelRunOnUIThread(slowUpload);
-        WriterHomeActivity.publishedMessage = LocaleController.getString(stillUploading ? R.string.NilakWriterStillUploading
-            : waitingEdit ? R.string.NilakWriterUpdated : R.string.NilakWriterPublishedDone);
-        if (writer != null) {
-            writer.published();
-        }
-        finishFragment();
     }
 }

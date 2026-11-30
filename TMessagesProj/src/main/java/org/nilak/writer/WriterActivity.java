@@ -36,6 +36,8 @@ import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
+import org.telegram.messenger.ChatObject;
+import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.LayoutHelper;
@@ -51,6 +53,7 @@ import java.util.ArrayList;
 public class WriterActivity extends BaseFragment {
 
     private static final long SAVE_DELAY_MS = 800;
+    private static final int DESTINATION_AVATAR = 20;
 
     private WriterDoc doc;
     /** The published post being edited, when known (else it is looked up from the draft before publishing). */
@@ -61,6 +64,9 @@ public class WriterActivity extends BaseFragment {
     private EditText titleView;
     private LinearLayout column;
     private TextView savedView;
+    /** Send, Publish or Update: what the main button does here */
+    private TextView sendButton;
+    private WriterSender sender;
     private LinearLayout toolbar;
     private android.widget.ImageView headingButton;
     private android.widget.ImageView quoteButton;
@@ -172,10 +178,32 @@ public class WriterActivity extends BaseFragment {
         final TextView preview = pill(context, R.string.NilakWriterPreview, false);
         preview.setOnClickListener(v -> openPublish(true));
         bar.addView(preview, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 34, 0, 0, 8, 0));
-        final TextView publish = pill(context, R.string.NilakWriterPublish, true);
-        publish.setOnClickListener(v -> openPublish(false));
-        bar.addView(publish, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 34));
+        sender = new WriterSender(this, doc, editing, new WriterSender.Host() {
+            @Override
+            public void onBusy(boolean busy) {
+                bindSendButton(busy);
+            }
+
+            @Override
+            public boolean isClosing() {
+                return isFinishing();
+            }
+
+            @Override
+            public void onSent(boolean isStillUploading) {
+                published();
+            }
+        });
+        final long target = sender.knownDialog();
+        sendButton = pill(context, R.string.NilakWriterPublish, true);
+        sendButton.setOnClickListener(v -> openPublish(false));
+        bar.addView(sendButton, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 34));
+        bindSendButton(false);
         page.addView(bar, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 54));
+        if (target != 0 && getMessagesController().getUserOrChat(target) != null) {
+            // Where this Barruu goes: the chat it was started from or the chat of the post being edited
+            page.addView(destinationChip(context, target), LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 30, 16, 2, 16, 4));
+        }
 
         scroll = new ScrollView(context);
         scroll.setFillViewport(true);
@@ -292,6 +320,9 @@ public class WriterActivity extends BaseFragment {
     @Override
     public void onFragmentDestroy() {
         AndroidUtilities.cancelRunOnUIThread(saver);
+        if (sender != null) {
+            sender.release();
+        }
         if (emojiView != null) {
             emojiView.onDestroy();
         }
@@ -316,8 +347,71 @@ public class WriterActivity extends BaseFragment {
             WriterDrafts.delete(currentAccount, doc.id);
         }
         doc = null;
-        // the publish screen is on top and closes itself
-        removeSelfFromStack();
+        if (getParentLayout() != null && getParentLayout().getLastFragment() == this) {
+            // Sent straight from here: back to the chat
+            finishFragment();
+        } else {
+            // The publish screen is on top and closes itself
+            removeSelfFromStack();
+        }
+    }
+
+    /** In a chat the button sends, in a channel it publishes, and an edit updates; elsewhere it opens Publish */
+    private void bindSendButton(boolean busy) {
+        if (sendButton == null || sender == null) {
+            return;
+        }
+        final long target = sender.knownDialog();
+        final boolean isChannel = target < 0 && ChatObject.isChannelAndNotMegaGroup(getMessagesController().getChat(-target));
+        final int text;
+        if (busy) {
+            text = target != 0 && !isChannel && !sender.isEditing() ? R.string.NilakBarruuSending : R.string.NilakWriterPublishingNow;
+        } else if (sender.isEditing()) {
+            text = R.string.NilakWriterUpdate;
+        } else {
+            text = target != 0 && !isChannel ? R.string.NilakBarruuSend : R.string.NilakWriterPublish;
+        }
+        sendButton.setText(LocaleController.getString(text));
+        sendButton.setEnabled(!busy);
+        sendButton.setAlpha(busy ? 0.75f : 1f);
+    }
+
+    /** "To Hana · private chat": a small line under the bar naming the chat */
+    private View destinationChip(Context context, long dialogId) {
+        final LinearLayout chip = new LinearLayout(context);
+        chip.setOrientation(LinearLayout.HORIZONTAL);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setPadding(dp(5), 0, dp(12), 0);
+        chip.setBackground(Theme.createRoundRectDrawable(dp(15), dark() ? 0xFF2A2533 : 0xFFFFFFFF));
+        final org.telegram.tgnet.TLObject peer = getMessagesController().getUserOrChat(dialogId);
+        final org.telegram.ui.Components.BackupImageView avatar = new org.telegram.ui.Components.BackupImageView(context);
+        avatar.setRoundRadius(dp(DESTINATION_AVATAR / 2f));
+        final org.telegram.ui.Components.AvatarDrawable avatarDrawable = new org.telegram.ui.Components.AvatarDrawable();
+        avatarDrawable.setInfo(currentAccount, peer);
+        avatar.setForUserOrChat(peer, avatarDrawable);
+        final TextView text = new TextView(context);
+        text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        text.setSingleLine(true);
+        text.setEllipsize(TextUtils.TruncateAt.END);
+        final String name = peer instanceof TLRPC.User ? org.telegram.messenger.UserObject.getUserName((TLRPC.User) peer)
+            : peer instanceof TLRPC.Chat ? ((TLRPC.Chat) peer).title : "";
+        final int kind = dialogId > 0 ? R.string.NilakBarruuPrivateChat
+            : ChatObject.isChannelAndNotMegaGroup((TLRPC.Chat) peer) ? R.string.NilakBarruuChannel : R.string.NilakBarruuGroup;
+        final android.text.SpannableStringBuilder line = new android.text.SpannableStringBuilder(LocaleController.formatString(R.string.NilakBarruuTo, name));
+        line.setSpan(new org.telegram.ui.Components.TypefaceSpan(TigiStyle.displayBold()), 0, line.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        line.setSpan(new android.text.style.ForegroundColorSpan(ink()), 0, line.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        final int kindStart = line.length();
+        line.append("  ·  ").append(LocaleController.getString(kind));
+        line.setSpan(new android.text.style.ForegroundColorSpan(0xFF8C819E), kindStart, line.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.setText(line);
+        if (LocaleController.isRTL) {
+            chip.addView(text, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 7, 0));
+            chip.addView(avatar, LayoutHelper.createLinear(DESTINATION_AVATAR, DESTINATION_AVATAR));
+        } else {
+            chip.addView(avatar, LayoutHelper.createLinear(DESTINATION_AVATAR, DESTINATION_AVATAR));
+            chip.addView(text, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 7, 0, 0, 0));
+        }
+        return chip;
     }
 
     private void changed() {
@@ -360,6 +454,9 @@ public class WriterActivity extends BaseFragment {
         AndroidUtilities.hideKeyboard(root);
         if (previewOnly) {
             WriterPreview.open(this, doc);
+        } else if (sender.knownDialog() != 0) {
+            // A chat is known: it goes straight there, as a normal (not silent) message
+            sender.send(null, true, true, null);
         } else {
             presentFragment(new WriterPublishActivity(this, doc, editing));
         }

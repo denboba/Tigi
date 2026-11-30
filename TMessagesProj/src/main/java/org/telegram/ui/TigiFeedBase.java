@@ -91,6 +91,8 @@ public abstract class TigiFeedBase extends BaseFragment implements NotificationC
         long groupId;
         // a sponsored message (Telegram's channel ads): its own card, no reactions or menu actions
         boolean sponsored;
+        // "See more" opened the whole text inside the card; kept while the card scrolls out and back
+        boolean captionExpanded;
 
         MessageObject primary() {
             return messages.get(0);
@@ -1315,6 +1317,8 @@ public abstract class TigiFeedBase extends BaseFragment implements NotificationC
 
     /** Width / height of a photo or video, from its thumbnail or the video's own size; 1 when unknown. */
     private static final float MAX_MEDIA_SCREEN_SHARE = 0.6f;
+    private static final int BUTTON_HEIGHT = 34;
+    private static final int BUTTON_LINK_ICON = 16;
 
     protected static float mediaRatio(MessageObject message) {
         final TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(message.photoThumbs, AndroidUtilities.getPhotoSize());
@@ -1989,7 +1993,7 @@ public abstract class TigiFeedBase extends BaseFragment implements NotificationC
             timeView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             timeView.setTextColor(metaColor());
             names.addView(nameView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-            names.addView(timeView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            names.addView(timeView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT));
             headerRow.addView(names, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, Gravity.CENTER_VERTICAL, 10, 0, 0, 0));
             headerRow.setOnClickListener(v -> {
                 if (post != null) {
@@ -2238,11 +2242,13 @@ public abstract class TigiFeedBase extends BaseFragment implements NotificationC
             moreView.setTextColor(TigiStyle.accent());
             moreView.setPadding(0, dp(4), 0, dp(4));
             moreView.setVisibility(GONE);
-            // "See more" opens the post on its own page, the whole text under the media
+            // "See more" opens the whole text inside the card and "See less" folds it again
             moreView.setOnClickListener(v -> {
-                if (post != null) {
-                    onPostTapped(post, -1);
+                if (post == null) {
+                    return;
                 }
+                post.captionExpanded = captionExpanded = !captionExpanded;
+                updateCaption();
             });
             captionBox.addView(moreView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
             addView(captionBox, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
@@ -2337,15 +2343,27 @@ public abstract class TigiFeedBase extends BaseFragment implements NotificationC
                     final String url = button.type instanceof org.telegram.tgnet.tl.TL_keyboard.TL_inlineButtonTypeUrl
                         ? ((org.telegram.tgnet.tl.TL_keyboard.TL_inlineButtonTypeUrl) button.type).url : null;
                     final boolean isLink = !TextUtils.isEmpty(url);
-                    view.setText(isLink ? button.text + "  ↗" : button.text);
-                    view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+                    view.setText(button.text);
+                    view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
                     view.setTypeface(TigiStyle.displayBold());
                     view.setTextColor(TigiStyle.accent());
                     view.setGravity(Gravity.CENTER);
                     view.setSingleLine(true);
                     view.setEllipsize(TextUtils.TruncateAt.END);
-                    view.setPadding(dp(10), 0, dp(10), 0);
-                    view.setBackground(TigiStyle.tintedPill(14));
+                    view.setPadding(dp(14), 0, dp(isLink ? 10 : 14), 0);
+                    if (isLink) {
+                        // A small "opens a link" mark after the text
+                        final android.graphics.drawable.Drawable mark = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.msg_openin).mutate();
+                        mark.setColorFilter(new android.graphics.PorterDuffColorFilter(TigiStyle.accent(), android.graphics.PorterDuff.Mode.SRC_IN));
+                        mark.setBounds(0, 0, dp(BUTTON_LINK_ICON), dp(BUTTON_LINK_ICON));
+                        view.setCompoundDrawables(LocaleController.isRTL ? mark : null, null, LocaleController.isRTL ? null : mark, null);
+                        view.setCompoundDrawablePadding(dp(4));
+                    }
+                    // The channel's own buttons as light outlined chips, so they don't outweigh the post
+                    final android.graphics.drawable.GradientDrawable outline = new android.graphics.drawable.GradientDrawable();
+                    outline.setCornerRadius(dp(BUTTON_HEIGHT / 2f));
+                    outline.setStroke(dp(1), Theme.multAlpha(TigiStyle.accent(), 0.35f));
+                    view.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Theme.multAlpha(TigiStyle.accent(), 0.15f)), outline, null));
                     view.setOnClickListener(v -> {
                         if (isLink) {
                             org.telegram.messenger.browser.Browser.openUrl(getParentActivity(), url);
@@ -2354,9 +2372,15 @@ public abstract class TigiFeedBase extends BaseFragment implements NotificationC
                             openPostInChat(post, message);
                         }
                     });
-                    line.addView(view, LayoutHelper.createLinear(0, 40, 1f, b == 0 ? 0 : 3, 0, b == buttons.size() - 1 ? 0 : 3, 0));
+                    if (buttons.size() == 1) {
+                        // A single button sits at the start at its own width
+                        line.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
+                        line.addView(view, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, BUTTON_HEIGHT));
+                    } else {
+                        line.addView(view, LayoutHelper.createLinear(0, BUTTON_HEIGHT, 1f, b == 0 ? 0 : 3, 0, b == buttons.size() - 1 ? 0 : 3, 0));
+                    }
                 }
-                buttonsBox.addView(line, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, 0, r == 0 ? 0 : 6, 0, 0));
+                buttonsBox.addView(line, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, BUTTON_HEIGHT, 0, r == 0 ? 0 : 6, 0, 0));
             }
             buttonsBox.setVisibility(VISIBLE);
         }
@@ -2376,7 +2400,11 @@ public abstract class TigiFeedBase extends BaseFragment implements NotificationC
             fallbackOpen.setText(LocaleController.getString(R.string.ViewInChat));
             moreButton.setContentDescription(LocaleController.getString(R.string.AccDescrMoreOptions));
             currentPage = 0;
-            captionExpanded = false;
+            captionExpanded = post.captionExpanded;
+            // A sponsored card turns the time into a "Sponsored" tag; a post shows its time plainly
+            timeView.setBackground(null);
+            timeView.setPadding(0, 0, 0, 0);
+            timeView.setTextColor(metaColor());
 
             final AvatarDrawable avatarDrawable = new AvatarDrawable();
             if (post.author != null) {
@@ -2472,7 +2500,7 @@ public abstract class TigiFeedBase extends BaseFragment implements NotificationC
         private void bindSponsored(FeedPost post) {
             final MessageObject message = post.primary();
             currentPage = 0;
-            captionExpanded = false;
+            captionExpanded = post.captionExpanded;
             final AvatarDrawable avatarDrawable = new AvatarDrawable();
             avatarDrawable.setInfo(currentAccount, post.chat);
             if (message.sponsoredPhoto != null) {
@@ -2483,6 +2511,9 @@ public abstract class TigiFeedBase extends BaseFragment implements NotificationC
             }
             nameView.setText(!TextUtils.isEmpty(message.sponsoredTitle) ? message.sponsoredTitle : LocaleController.getString(R.string.SponsoredMessage2));
             timeView.setText(LocaleController.getString(R.string.SponsoredMessage2));
+            timeView.setTextColor(TigiStyle.accent());
+            timeView.setPadding(dp(7), dp(1), dp(7), dp(1));
+            timeView.setBackground(Theme.createRoundRectDrawable(dp(6), Theme.multAlpha(TigiStyle.accent(), 0.12f)));
             liveBadge.setVisibility(GONE);
             statusView.setVisibility(GONE);
             forwardedView.setVisibility(GONE);
@@ -2491,13 +2522,24 @@ public abstract class TigiFeedBase extends BaseFragment implements NotificationC
             actions.setVisibility(GONE);
             chipsRow.setVisibility(GONE);
             moreButton.setContentDescription(LocaleController.getString(R.string.SponsoredMessageInfo));
-            fallbackLabel.setText(LocaleController.getString(R.string.SponsoredMessage2));
+            // The box under the ad names where its button leads, beside the one button
+            fallbackLabel.setText(sponsoredHost(message.sponsoredUrl));
             fallbackOpen.setText(!TextUtils.isEmpty(message.sponsoredButtonText) ? message.sponsoredButtonText : LocaleController.getString(R.string.TigiSponsoredOpen));
             fallbackBox.setVisibility(TextUtils.isEmpty(message.sponsoredUrl) ? GONE : VISIBLE);
             attachmentView.setVisibility(GONE);
             placeCaption(false);
             updateCaption();
             logSponsoredView(message);
+        }
+
+        private String sponsoredHost(String url) {
+            if (!TextUtils.isEmpty(url)) {
+                final android.net.Uri uri = android.net.Uri.parse(url);
+                if (!TextUtils.isEmpty(uri.getHost())) {
+                    return uri.getHost().startsWith("www.") ? uri.getHost().substring(4) : uri.getHost();
+                }
+            }
+            return LocaleController.getString(R.string.SponsoredMessage2);
         }
 
         void bindStatus() {
@@ -2535,8 +2577,13 @@ public abstract class TigiFeedBase extends BaseFragment implements NotificationC
             if (expandsCaptions()) {
                 return;
             }
+            if (captionExpanded) {
+                moreView.setText(LocaleController.getString(R.string.NilakSeeLess));
+                moreView.setVisibility(VISIBLE);
+                return;
+            }
             captionView.post(() -> {
-                if (post == null || post.text == null) {
+                if (post == null || post.text == null || captionExpanded) {
                     return;
                 }
                 // measure the whole text at the card's width: more lines than shown means it is cut

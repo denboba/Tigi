@@ -4,6 +4,7 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.content.Context;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -91,46 +92,19 @@ public class HomeFeedActivity extends TigiFeedBase implements MainTabsActivity.T
         sprigView = TigiLilac.addSprig(bar, 120);
         final TextView title = new TextView(context);
         titleView = title;
-        // the floret + "nilak" wordmark, drawn as an image span so TalkBack still reads the app name
-        title.setFocusable(true);
-        title.setContentDescription(LocaleController.getString(R.string.AppName));
+        // "For you ⌄" in the middle: the feed shown now; a tap switches to Following or opens Read
+        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 21);
+        title.setTypeface(TigiStyle.displayExtraBold());
+        title.setGravity(Gravity.CENTER);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setCompoundDrawablePadding(AndroidUtilities.dp(2));
+        title.setPadding(AndroidUtilities.dp(12), 0, AndroidUtilities.dp(8), 0);
+        title.setBackground(Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(20), 0, Theme.multAlpha(TigiStyle.accent(), 0.12f)));
         androidx.core.view.ViewCompat.setAccessibilityHeading(title, true);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 26);
-        title.setGravity(Gravity.CENTER_VERTICAL);
-        bindWordmark(title);
-        // the wordmark with "For you ⌄" / "Following ⌄" beside it; tapping either switches, like Instagram's logo menu
-        final LinearLayout titleRow = new LinearLayout(context);
-        titleRow.setOrientation(LinearLayout.HORIZONTAL);
-        titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        titleRow.addView(title, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 56));
-        modeLabel = new TextView(context);
-        modeLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        modeLabel.setTypeface(TigiStyle.displayBold());
-        modeLabel.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(6), AndroidUtilities.dp(8), AndroidUtilities.dp(6));
-        bindModeLabel();
-        titleRow.addView(modeLabel, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 4, 2, 0, 0));
-        titleRow.setOnClickListener(v -> pickFeedMode());
-        bar.addView(titleRow, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 56, Gravity.TOP | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT), 16, 0, 16, 0));
-        // For you · Following · Read as clear pills under the title (the small "For you ⌄" label hides)
-        modeTabs = new LinearLayout(context);
-        modeTabs.setOrientation(LinearLayout.HORIZONTAL);
-        final int[] modeNames = {R.string.TigiReelsForYou, R.string.NilakFollowing, R.string.NilakRead};
-        for (int i = 0; i < modeNames.length; i++) {
-            final int index = i;
-            final TextView tab = new TextView(context);
-            tab.setText(LocaleController.getString(modeNames[i]));
-            tab.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            tab.setTypeface(TigiStyle.displayBold());
-            tab.setGravity(Gravity.CENTER);
-            tab.setPadding(AndroidUtilities.dp(14), 0, AndroidUtilities.dp(14), 0);
-            tab.setOnClickListener(v -> onModeTab(index));
-            modeTabs.addView(tab, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 32, 0, 0, 6, 0));
-        }
-        modeLabel.setVisibility(View.GONE);
-        titleRow.setOnClickListener(null);
-        titleRow.setClickable(false);
-        bar.addView(modeTabs, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 32, Gravity.TOP | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT), 16, 54, 16, 8));
-        bindModeTabs();
+        title.setOnClickListener(v -> showFeedModes());
+        bindTitle();
+        bar.addView(title, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 40, Gravity.TOP | Gravity.CENTER_HORIZONTAL, TITLE_SIDE_SPACE, 8, TITLE_SIDE_SPACE, 8));
         searchButton = new ImageView(context);
         searchButton.setScaleType(ImageView.ScaleType.CENTER);
         searchButton.setImageResource(R.drawable.outline_header_search);
@@ -148,7 +122,7 @@ public class HomeFeedActivity extends TigiFeedBase implements MainTabsActivity.T
             }
         });
         bar.addView(searchButton, LayoutHelper.createFrame(40, 40, Gravity.TOP | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT), 8, 8, 8, 0));
-        // Create lives here, like Instagram's "+", when the bottom bar has Read or Communities in its place
+        // Create sits at the start of the bar, Activity and Search at the end
         if ((BuildVars.TIGI_READ_TAB || BuildVars.TIGI_COMMUNITIES_TAB) && (BuildVars.TIGI_POST || BuildVars.TIGI_LIVE)) {
             createButton = new ImageView(context);
             createButton.setScaleType(ImageView.ScaleType.CENTER);
@@ -156,8 +130,7 @@ public class HomeFeedActivity extends TigiFeedBase implements MainTabsActivity.T
             createButton.setContentDescription(LocaleController.getString(R.string.TigiCreate));
             createButton.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), Theme.RIPPLE_MASK_CIRCLE_20DP));
             createButton.setOnClickListener(v -> TigiCreateSheet.openCompose(this));
-            final int offset = BuildVars.TIGI_ACTIVITY ? 88 : 48;
-            bar.addView(createButton, LayoutHelper.createFrame(40, 40, Gravity.TOP | (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT), LocaleController.isRTL ? offset : 8, 8, LocaleController.isRTL ? 8 : offset, 0));
+            bar.addView(createButton, LayoutHelper.createFrame(40, 40, Gravity.TOP | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT), 8, 8, 8, 0));
         }
         // Activity: what happened to the user's posts
         activityButton = new ImageView(context);
@@ -213,21 +186,12 @@ public class HomeFeedActivity extends TigiFeedBase implements MainTabsActivity.T
         }
     }
 
-    private void bindWordmark(TextView title) {
-        final android.graphics.drawable.Drawable logo = title.getContext().getResources().getDrawable(R.drawable.telegram_logo_2).mutate();
-        final int height = AndroidUtilities.dp(24);
-        final int width = (int) (logo.getIntrinsicWidth() * (height / (float) logo.getIntrinsicHeight()));
-        logo.setBounds(0, 0, width, height);
-        logo.setColorFilter(new android.graphics.PorterDuffColorFilter(TigiStyle.accent(), android.graphics.PorterDuff.Mode.SRC_IN));
-        final android.text.SpannableString text = new android.text.SpannableString(LocaleController.getString(R.string.AppName));
-        text.setSpan(new android.text.style.ImageSpan(logo, android.text.style.ImageSpan.ALIGN_BOTTOM), 0, text.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        title.setText(text);
-    }
     private ImageView searchButton;
     private ImageView activityButton;
     private TextView activityBadge;
     private ImageView createButton;
-    private TextView modeLabel;
+    // Room for Create on one side and Activity with Search on the other, so the centred title never overlaps them
+    private static final int TITLE_SIDE_SPACE = 96;
 
     private static final String KEY_FOLLOWING = "nilak_home_following";
 
@@ -236,88 +200,44 @@ public class HomeFeedActivity extends TigiFeedBase implements MainTabsActivity.T
         return org.telegram.messenger.MessagesController.getMainSettings(currentAccount).getBoolean(KEY_FOLLOWING, false);
     }
 
-    private void bindModeLabel() {
-        if (modeLabel != null) {
-            modeLabel.setText(LocaleController.getString(followingMode() ? R.string.NilakFollowing : R.string.TigiReelsForYou) + " ⌄");
-            modeLabel.setContentDescription(LocaleController.getString(R.string.NilakFeedMode) + ": " + LocaleController.getString(followingMode() ? R.string.NilakFollowing : R.string.TigiReelsForYou));
+    private void bindTitle() {
+        if (titleView == null) {
+            return;
         }
+        final String name = LocaleController.getString(followingMode() ? R.string.NilakFollowing : R.string.TigiReelsForYou);
+        final int ink = TigiLilac.on() ? TigiLilac.ink() : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
+        titleView.setText(name);
+        titleView.setTextColor(ink);
+        final android.graphics.drawable.Drawable arrow = androidx.core.content.ContextCompat.getDrawable(titleView.getContext(), R.drawable.ic_arrow_drop_down).mutate();
+        arrow.setColorFilter(new android.graphics.PorterDuffColorFilter(ink, android.graphics.PorterDuff.Mode.SRC_IN));
+        titleView.setCompoundDrawablesWithIntrinsicBounds(LocaleController.isRTL ? arrow : null, null, LocaleController.isRTL ? null : arrow, null);
+        titleView.setContentDescription(LocaleController.getString(R.string.NilakFeedMode) + ": " + name);
     }
 
-    private LinearLayout modeTabs;
-
-    private void bindModeTabs() {
-        if (modeTabs == null) {
+    /** For you, Following and Read in a small menu under the title */
+    private void showFeedModes() {
+        if (getParentActivity() == null || titleView == null) {
             return;
         }
         final boolean following = followingMode();
-        final int ink = TigiLilac.on() ? TigiLilac.ink() : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
-        for (int i = 0; i < modeTabs.getChildCount(); i++) {
-            final TextView tab = (TextView) modeTabs.getChildAt(i);
-            final boolean on = i == 0 && !following || i == 1 && following;
-            tab.setSelected(on);
-            tab.setTextColor(on ? 0xFFFFFFFF : ink);
-            tab.setBackground(on ? TigiStyle.primaryPill(16)
-                : Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(16), TigiLilac.on() ? TigiLilac.chip() : Theme.getColor(Theme.key_windowBackgroundGray), Theme.multAlpha(TigiStyle.accent(), 0.15f)));
-        }
+        org.telegram.ui.Components.ItemOptions.makeOptions(this, titleView)
+            .setGravity(Gravity.CENTER_HORIZONTAL)
+            .addChecked(!following, LocaleController.getString(R.string.TigiReelsForYou), () -> setFollowingMode(false))
+            .addChecked(following, LocaleController.getString(R.string.NilakFollowing), () -> setFollowingMode(true))
+            .addChecked(false, LocaleController.getString(R.string.NilakRead), () -> presentFragment(TigiTopicFeedActivity.of(TigiTopicFeedActivity.MODE_READ)))
+            .show();
     }
 
-    private void onModeTab(int index) {
-        if (index == 2) {
-            presentFragment(TigiTopicFeedActivity.of(TigiTopicFeedActivity.MODE_READ));
-            return;
+    private void setFollowingMode(boolean following) {
+        if (following != followingMode()) {
+            org.telegram.messenger.MessagesController.getMainSettings(currentAccount).edit().putBoolean(KEY_FOLLOWING, following).apply();
+            bindTitle();
+            lastLoadTime = 0;
+            loadFeed();
         }
-        final boolean wantFollowing = index == 1;
-        if (wantFollowing == followingMode()) {
-            if (layoutManager != null) {
-                layoutManager.scrollToPositionWithOffset(0, 0);
-            }
-            return;
-        }
-        org.telegram.messenger.MessagesController.getMainSettings(currentAccount).edit().putBoolean(KEY_FOLLOWING, wantFollowing).apply();
-        bindModeLabel();
-        bindModeTabs();
-        lastLoadTime = 0;
-        loadFeed();
         if (layoutManager != null) {
             layoutManager.scrollToPositionWithOffset(0, 0);
         }
-    }
-
-    private void pickFeedMode() {
-        if (getParentActivity() == null) {
-            return;
-        }
-        final boolean following = followingMode();
-        // Read (articles) sits here too while it has no tab of its own
-        final boolean readHere = !BuildVars.TIGI_READ_TAB;
-        final CharSequence[] items = readHere ? new CharSequence[]{
-            (following ? "" : "✓  ") + LocaleController.getString(R.string.TigiReelsForYou),
-            (following ? "✓  " : "") + LocaleController.getString(R.string.NilakFollowing),
-            "     " + LocaleController.getString(R.string.NilakRead)
-        } : new CharSequence[]{
-            (following ? "" : "✓  ") + LocaleController.getString(R.string.TigiReelsForYou),
-            (following ? "✓  " : "") + LocaleController.getString(R.string.NilakFollowing)
-        };
-        final org.telegram.ui.ActionBar.BottomSheet.Builder builder = new org.telegram.ui.ActionBar.BottomSheet.Builder(getParentActivity());
-        builder.setTitle(LocaleController.getString(R.string.NilakFeedMode));
-        builder.setItems(items, (dialog, which) -> {
-            if (which == 2) {
-                presentFragment(TigiTopicFeedActivity.of(TigiTopicFeedActivity.MODE_READ));
-                return;
-            }
-            final boolean wantFollowing = which == 1;
-            if (wantFollowing == followingMode()) {
-                return;
-            }
-            org.telegram.messenger.MessagesController.getMainSettings(currentAccount).edit().putBoolean(KEY_FOLLOWING, wantFollowing).apply();
-            bindModeLabel();
-            lastLoadTime = 0;
-            loadFeed();
-            if (layoutManager != null) {
-                layoutManager.scrollToPositionWithOffset(0, 0);
-            }
-        });
-        showDialog(builder.create());
     }
 
     /**
@@ -462,10 +382,7 @@ public class HomeFeedActivity extends TigiFeedBase implements MainTabsActivity.T
         titleBar.setTranslationY(titleOffset);
         final float shown = hideable > 0 ? 1f + titleOffset / hideable : 1f;
         titleView.setAlpha(shown);
-        if (modeTabs != null) {
-            modeTabs.setAlpha(shown);
-            modeTabs.setEnabled(shown > 0.5f);
-        }
+        titleView.setEnabled(shown > 0.5f);
         searchButton.setAlpha(shown);
         searchButton.setEnabled(shown > 0.5f);
         activityButton.setAlpha(shown);
@@ -510,13 +427,7 @@ public class HomeFeedActivity extends TigiFeedBase implements MainTabsActivity.T
         if (suggestedRow != null) {
             suggestedRow.updateColors();
         }
-        if (titleView != null) {
-            bindWordmark(titleView);
-        }
-        if (modeLabel != null) {
-            modeLabel.setTextColor(lilac ? TigiLilac.meta() : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
-        }
-        bindModeTabs();
+        bindTitle();
     }
 
     @Override

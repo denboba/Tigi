@@ -10810,6 +10810,13 @@
     <string name="NilakWriterDeleteArticle">Delete this Barruu for everyone?</string>
     <string name="NilakWriterDownloading">Getting the Barruu. Tap Edit again in a moment.</string>
     <string name="NilakSeeMore">See more</string>
+    <string name="NilakSeeLess">See less</string>
+    <string name="NilakBarruuSend">Send</string>
+    <string name="NilakBarruuSending">Sending…</string>
+    <string name="NilakBarruuTo">To %1$s</string>
+    <string name="NilakBarruuPrivateChat">private chat</string>
+    <string name="NilakBarruuGroup">group</string>
+    <string name="NilakBarruuChannel">channel</string>
     <string name="NilakFoldMore">Show more ▾</string>
     <string name="NilakFoldLess">Show less ▴</string>
     <string name="NilakArticleCover">Barruu cover</string>

@@ -42,3 +42,4 @@ Resolve the conflicts (see below), keep `APP_PACKAGE=com.nilak.app` in `gradle.p
 | `GlassTabView` | `HOME`, `REELS`, `COMMUNITIES` tab icons |
 | `BuildVars` | Nilak flags and links |
 | `gradle.properties` | package name and version |
+| `LoginActivity`, `TMessagesProj/build.gradle` | SafetyNet removed (Google retired it): without a Play Integrity nonce the code is sent another way |

@@ -1318,6 +1318,7 @@ public abstract class TigiFeedBase extends BaseFragment implements NotificationC
     /** Width / height of a photo or video, from its thumbnail or the video's own size; 1 when unknown. */
     private static final float MAX_MEDIA_SCREEN_SHARE = 0.6f;
     private static final int BUTTON_HEIGHT = 34;
+    private static final int AD_BUTTON_HEIGHT = 36;
     private static final int BUTTON_LINK_ICON = 16;
 
     protected static float mediaRatio(MessageObject message) {
@@ -2373,9 +2374,15 @@ public abstract class TigiFeedBase extends BaseFragment implements NotificationC
                         }
                     });
                     if (buttons.size() == 1) {
-                        // A single button sits at the start at its own width
+                        // A single button reads as a light link at the start, like "View 3 replies"
                         line.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
-                        line.addView(view, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, BUTTON_HEIGHT));
+                        view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+                        view.setPadding(dp(6), 0, dp(6), 0);
+                        final android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
+                        mask.setColor(0xFFFFFFFF);
+                        mask.setCornerRadius(dp(8));
+                        view.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Theme.multAlpha(TigiStyle.accent(), 0.15f)), null, mask));
+                        line.addView(view, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, BUTTON_HEIGHT, -6, 0, 0, 0));
                     } else {
                         line.addView(view, LayoutHelper.createLinear(0, BUTTON_HEIGHT, 1f, b == 0 ? 0 : 3, 0, b == buttons.size() - 1 ? 0 : 3, 0));
                     }
@@ -2398,6 +2405,7 @@ public abstract class TigiFeedBase extends BaseFragment implements NotificationC
             bindButtons(post);
             actions.setVisibility(VISIBLE);
             fallbackOpen.setText(LocaleController.getString(R.string.ViewInChat));
+            styleFallback(false);
             moreButton.setContentDescription(LocaleController.getString(R.string.AccDescrMoreOptions));
             currentPage = 0;
             captionExpanded = post.captionExpanded;
@@ -2481,6 +2489,8 @@ public abstract class TigiFeedBase extends BaseFragment implements NotificationC
 
         private void placeCaption(boolean first) {
             if (textFirst == first) {
+                // A recycled card keeps its place; the size still follows the layout
+                captionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, first ? 17 : 15);
                 return;
             }
             textFirst = first;
@@ -2523,23 +2533,63 @@ public abstract class TigiFeedBase extends BaseFragment implements NotificationC
             chipsRow.setVisibility(GONE);
             moreButton.setContentDescription(LocaleController.getString(R.string.SponsoredMessageInfo));
             // The box under the ad names where its button leads, beside the one button
-            fallbackLabel.setText(sponsoredHost(message.sponsoredUrl));
-            fallbackOpen.setText(!TextUtils.isEmpty(message.sponsoredButtonText) ? message.sponsoredButtonText : LocaleController.getString(R.string.TigiSponsoredOpen));
+            fallbackLabel.setText(sponsoredDestination(message.sponsoredUrl));
+            fallbackOpen.setText(sentenceCase(!TextUtils.isEmpty(message.sponsoredButtonText) ? message.sponsoredButtonText : LocaleController.getString(R.string.TigiSponsoredOpen)));
             fallbackBox.setVisibility(TextUtils.isEmpty(message.sponsoredUrl) ? GONE : VISIBLE);
             attachmentView.setVisibility(GONE);
-            placeCaption(false);
+            // An ad reads like a post: its text first, then one bar with where it leads and its button
+            placeCaption(true);
+            captionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f);
+            styleFallback(true);
             updateCaption();
             logSponsoredView(message);
         }
 
-        private String sponsoredHost(String url) {
+        /** Where an ad leads: "@name" for a channel or bot link, otherwise the website's address */
+        private String sponsoredDestination(String url) {
             if (!TextUtils.isEmpty(url)) {
                 final android.net.Uri uri = android.net.Uri.parse(url);
-                if (!TextUtils.isEmpty(uri.getHost())) {
-                    return uri.getHost().startsWith("www.") ? uri.getHost().substring(4) : uri.getHost();
+                final String host = uri.getHost();
+                if ("t.me".equalsIgnoreCase(host) || "telegram.me".equalsIgnoreCase(host)) {
+                    final java.util.List<String> path = uri.getPathSegments();
+                    if (!path.isEmpty() && !path.get(0).startsWith("+") && !"joinchat".equals(path.get(0))) {
+                        return "@" + path.get(0);
+                    }
+                } else if (!TextUtils.isEmpty(host)) {
+                    return host.startsWith("www.") ? host.substring(4) : host;
                 }
             }
             return LocaleController.getString(R.string.SponsoredMessage2);
+        }
+
+        /** "VIEW CHANNEL" reads as "View channel" */
+        private String sentenceCase(String text) {
+            if (TextUtils.isEmpty(text) || !text.equals(text.toUpperCase())) {
+                return text;
+            }
+            final String lower = text.toLowerCase();
+            return lower.substring(0, 1).toUpperCase() + lower.substring(1);
+        }
+
+        /**
+         * The box under a card: for posts the cards can't show, a quiet "View in chat" link above the content; for
+         * an ad, a bar under its text with a filled button
+         */
+        private void styleFallback(boolean isAd) {
+            removeView(fallbackBox);
+            addView(fallbackBox, isAd ? indexOfChild(captionBox) + 1 : indexOfChild(forwardedView) + 1);
+            fallbackBox.setPadding(dp(14), dp(isAd ? 8 : 10), dp(isAd ? 8 : 10), dp(isAd ? 8 : 10));
+            fallbackBox.setBackground(Theme.createRoundRectDrawable(dp(14), isAd ? Theme.multAlpha(TigiStyle.accent(), 0.07f) : Theme.getColor(Theme.key_windowBackgroundGray)));
+            fallbackLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, isAd ? 14 : 15);
+            fallbackLabel.setTextColor(isAd ? metaColor() : inkColor());
+            fallbackLabel.setSingleLine(isAd);
+            fallbackOpen.setTextColor(isAd ? 0xFFFFFFFF : Theme.getColor(Theme.key_windowBackgroundWhiteBlueText));
+            fallbackOpen.setBackground(isAd ? TigiStyle.primaryPill(AD_BUTTON_HEIGHT / 2) : null);
+            fallbackOpen.setMinHeight(dp(isAd ? AD_BUTTON_HEIGHT : 44));
+            fallbackOpen.setPadding(dp(isAd ? 16 : 10), 0, dp(isAd ? 16 : 6), 0);
+            final ViewGroup.LayoutParams params = fallbackOpen.getLayoutParams();
+            params.height = isAd ? dp(AD_BUTTON_HEIGHT) : ViewGroup.LayoutParams.WRAP_CONTENT;
+            fallbackOpen.setLayoutParams(params);
         }
 
         void bindStatus() {

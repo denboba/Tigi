@@ -1655,7 +1655,7 @@ public class TigiProfileActivity extends BaseFragment implements NotificationCen
         }
         card.addView(startRow(context, R.drawable.tigi_add_24, R.string.NilakStartPost, ink, () -> TigiCreateSheet.openCompose(this)));
         card.addView(startRow(context, R.drawable.msg_camera, R.string.TigiAddStory, ink, () -> TigiPosting.openStoryRecorder(this)));
-        card.addView(startRow(context, R.drawable.msg_contacts, R.string.NilakStartFriends, ink, () -> presentFragment(TigiTopicFeedActivity.of(TigiTopicFeedActivity.MODE_FRIENDS))));
+        card.addView(startRow(context, R.drawable.msg_contacts, R.string.NilakStartFriends, ink, () -> TigiNavigation.openContacts(this)));
         card.addView(startRow(context, R.drawable.msg_edit, R.string.TigiProfileEdit, ink, () -> presentFragment(new TigiEditProfileActivity())));
         card.addView(startRow(context, R.drawable.msg_bots, R.string.NilakApps, ink, () -> TigiAppsActivity.open(this)));
         panel.addView(card, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));

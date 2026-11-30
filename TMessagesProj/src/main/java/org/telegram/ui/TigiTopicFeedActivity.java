@@ -53,6 +53,7 @@ public class TigiTopicFeedActivity extends TigiFeedBase {
     private static final int BRIEF_SIZE = 20;
     private static final int MAX_POSTS = 80;
     private static final int MAX_FRIENDS = 40;
+    private static final long FRIEND_LOAD_TIMEOUT_MS = 6000;
 
     private static final int[] TOPICS = {
         R.string.NilakTopicAll, R.string.NilakInterestNews, R.string.NilakTopicPolitics, R.string.NilakTopicMarkets,
@@ -303,7 +304,11 @@ public class TigiTopicFeedActivity extends TigiFeedBase {
             switch (mode) {
                 case MODE_BRIEF: emptyView.setText(LocaleController.getString(R.string.NilakBriefEmpty)); break;
                 case MODE_READ: emptyView.setText(LocaleController.getString(R.string.NilakReadEmpty)); break;
-                case MODE_FRIENDS: emptyView.setText(LocaleController.getString(R.string.NilakFriendsEmpty)); break;
+                case MODE_FRIENDS:
+                    // No friends' posts yet: a tap finds people in the contacts, with Telegram's invite option
+                    emptyView.setText(LocaleController.getString(R.string.NilakFriendsEmpty) + "\n\n" + LocaleController.getString(R.string.NilakFindFriendsAction));
+                    emptyView.setOnClickListener(v -> TigiNavigation.openContacts(this));
+                    break;
                 default: emptyView.setText(LocaleController.getString(R.string.NilakTextEmpty)); break;
             }
         }
@@ -384,7 +389,21 @@ public class TigiTopicFeedActivity extends TigiFeedBase {
                     continue;
                 }
                 next[0]++;
+                // The server answers only on success: a profile that fails to load is skipped after a short wait
+                final boolean[] isDone = {false};
+                final Runnable skip = () -> {
+                    if (!isDone[0]) {
+                        isDone[0] = true;
+                        step[0].run();
+                    }
+                };
+                AndroidUtilities.runOnUIThread(skip, FRIEND_LOAD_TIMEOUT_MS);
                 getMessagesController().loadFullUser(user, classGuid, true, loaded -> AndroidUtilities.runOnUIThread(() -> {
+                    if (isDone[0]) {
+                        return;
+                    }
+                    isDone[0] = true;
+                    AndroidUtilities.cancelRunOnUIThread(skip);
                     final TLRPC.UserFull got = getMessagesController().getUserFull(user.id);
                     if (got != null) {
                         addPersonalChannel(got, channels);

@@ -10960,6 +10960,9 @@
     <string name="NilakMarkAllRead">Mark all read</string>
     <string name="NilakFriends">Friends</string>
     <string name="NilakFriendsBadge">Friends</string>
+    <string name="NilakAboutYou">About you</string>
+    <string name="NilakFieldAdd">Add</string>
+    <string name="NilakFindFriendsAction">Tap to find people in your contacts</string>
     <string name="NilakFriendsEmpty">Posts from friends who have a Nilak profile show here. Friends are people you and they both have as contacts.</string>
     <string name="NilakMore">More</string>
     <string name="NilakManage">Your channels, groups and bots</string>

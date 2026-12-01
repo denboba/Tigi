@@ -62,6 +62,12 @@ public class WriterActivity extends BaseFragment {
     private static final int REORDER_ROW_HEIGHT = 56;
     private static final int INSERT_COLUMNS = 5;
     private static final int INSERT_TILE = 48;
+    /** The page's side margins together (22dp each side) */
+    private static final int PAGE_MARGINS = 44;
+    private static final int MEDIA_RADIUS = 18;
+    /** An empty line the cursor is not on folds to this height, so empty lines leave no gaps */
+    private static final int FOLDED_LINE_HEIGHT = 4;
+    private static final int ADD_ROW_HEIGHT = 52;
 
     private WriterDoc doc;
     /** The published post being edited, when known (else it is looked up from the draft before publishing). */
@@ -268,19 +274,11 @@ public class WriterActivity extends BaseFragment {
         column = new LinearLayout(context);
         column.setOrientation(LinearLayout.VERTICAL);
         content.addView(column, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-        // tapping the empty space under the text continues at the end
+        // "Add a block here": always after the last block, so adding at the end (even under code or a table) is one tap
+        content.addView(createAddRow(context), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, ADD_ROW_HEIGHT, 18, 10, 18, 0));
+        // tapping the empty space under the text writes on a new line at the end
         final View tail = new View(context);
-        tail.setOnClickListener(v -> {
-            final BlockEdit last = column.getChildCount() > 0 ? (BlockEdit) column.getChildAt(column.getChildCount() - 1) : null;
-            if (last != null && isTextBlock(last.type)) {
-                focusBlock(last, last.length());
-            } else {
-                final BlockEdit line = newBlockView(getParentActivity(), WriterDoc.PARAGRAPH, "");
-                column.addView(line);
-                focusBlock(line, 0);
-                changed();
-            }
-        });
+        tail.setOnClickListener(v -> focusBlock(endLine(), 0));
         content.addView(tail, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 0, 1f));
         scroll.addView(content, new ScrollView.LayoutParams(ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
         page.addView(scroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 0, 1f));
@@ -1100,6 +1098,46 @@ public class WriterActivity extends BaseFragment {
             org.telegram.messenger.FileLog.e(e);
             return null;
         }
+    }
+
+    private View createAddRow(Context context) {
+        final TextView row = new TextView(context);
+        row.setText(LocaleController.getString(R.string.NilakWriterAddHere));
+        row.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        row.setTypeface(TigiStyle.displayBold());
+        row.setTextColor(TigiStyle.accent());
+        row.setGravity(Gravity.CENTER);
+        final android.graphics.drawable.Drawable plus = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.msg_add).mutate();
+        plus.setColorFilter(new android.graphics.PorterDuffColorFilter(TigiStyle.accent(), android.graphics.PorterDuff.Mode.SRC_IN));
+        plus.setBounds(0, 0, dp(22), dp(22));
+        row.setCompoundDrawables(plus, null, null, null);
+        row.setCompoundDrawablePadding(dp(8));
+        final GradientDrawable frame = new GradientDrawable();
+        frame.setCornerRadius(dp(16));
+        frame.setColor(Theme.multAlpha(TigiStyle.accent(), dark() ? 0.08f : 0.04f));
+        frame.setStroke(Math.max(1, dp(1.5f)), Theme.multAlpha(TigiStyle.accent(), 0.45f), dp(5), dp(4));
+        row.setBackground(frame);
+        row.setOnClickListener(v -> {
+            // The new block goes at the end: an empty last line becomes it (see insertBlock and insertMedia)
+            final BlockEdit line = endLine();
+            line.requestFocus();
+            focused = line;
+            AndroidUtilities.hideKeyboard(line);
+            openInsertSheet();
+        });
+        return row;
+    }
+
+    /** The empty line at the very end, added when the last block is not one */
+    private BlockEdit endLine() {
+        final BlockEdit last = column.getChildCount() > 0 ? (BlockEdit) column.getChildAt(column.getChildCount() - 1) : null;
+        if (last != null && last.type == WriterDoc.PARAGRAPH && last.length() == 0) {
+            return last;
+        }
+        final BlockEdit line = newBlockView(getParentActivity(), WriterDoc.PARAGRAPH, "");
+        column.addView(line);
+        changed();
+        return line;
     }
 
     private void focusBlock(BlockEdit edit, int position) {
@@ -2047,10 +2085,9 @@ public class WriterActivity extends BaseFragment {
                     updateToolbar();
                 }
                 applyHint();
-                if (WriterMentions.onlyMention(getText()) != null) {
-                    requestLayout();
-                    invalidate();
-                }
+                // Folded empty lines and mention cards change size with focus
+                requestLayout();
+                invalidate();
             });
             setOnKeyListener((v, keyCode, event) -> {
                 if (keyCode == KeyEvent.KEYCODE_DEL && event.getAction() == KeyEvent.ACTION_DOWN
@@ -2078,7 +2115,7 @@ public class WriterActivity extends BaseFragment {
                     setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f);
                     setLineSpacing(0, 1.3f);
                     setGravity(Gravity.TOP | Gravity.LEFT);
-                    setPadding(dp(36), dp(40), dp(36), dp(18));
+                    setPadding(dp(34), dp(36), dp(34), dp(14));
                     setBackground(inset(Theme.createRoundRectDrawable(dp(14), 0xFF1E1A26)));
                     typeHint = LocaleController.getString(R.string.NilakWriterCodeHint);
                     break;
@@ -2152,7 +2189,7 @@ public class WriterActivity extends BaseFragment {
                     final org.telegram.tgnet.TLRPC.Document document = WriterMedia.decode(path);
                     final int width = AndroidUtilities.displaySize.x - dp(44);
                     if (type == WriterDoc.STICKER) {
-                        mediaWidth = mediaHeight = WriterMedia.stickerSize();
+                        mediaWidth = mediaHeight = WriterMedia.stickerSize(PAGE_MARGINS);
                     } else {
                         mediaWidth = width;
                         mediaHeight = Math.max(dp(120), Math.min(dp(400), Math.round(width / WriterMedia.aspect(document))));
@@ -2410,8 +2447,18 @@ public class WriterActivity extends BaseFragment {
             canvas.drawText("↗", isRtl ? cardRect.left + dp(22) : cardRect.right - dp(22), cy + dp(6), textPaint);
         }
 
+        /** An empty paragraph the cursor is not on, in a Barruu with other blocks: it takes no room */
+        private boolean isFolded() {
+            return type == WriterDoc.PARAGRAPH && length() == 0 && !hasFocus() && column != null && column.getChildCount() > 1;
+        }
+
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            if (isFolded()) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+                setMeasuredDimension(View.MeasureSpec.getSize(widthMeasureSpec), dp(FOLDED_LINE_HEIGHT));
+                return;
+            }
             if (cardMention() != null) {
                 // The text keeps its layout (taps go to it); the card takes the height
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec);
@@ -2449,7 +2496,7 @@ public class WriterActivity extends BaseFragment {
             }
             if (media == null) {
                 media = new org.telegram.messenger.ImageReceiver(this);
-                media.setRoundRadius(type == WriterDoc.GIF ? dp(12) : 0);
+                media.setRoundRadius(dp(MEDIA_RADIUS));
                 if (attached) {
                     media.onAttachedToWindow();
                 }
@@ -2504,6 +2551,9 @@ public class WriterActivity extends BaseFragment {
 
         @Override
         protected void onDraw(android.graphics.Canvas canvas) {
+            if (isFolded()) {
+                return;
+            }
             final String mention = cardMention();
             if (mention != null) {
                 drawMentionCard(canvas, mention);
@@ -2537,7 +2587,7 @@ public class WriterActivity extends BaseFragment {
                 final String language = type == WriterDoc.CODE ? WriterCode.name(WriterCode.effective(path, getText())) : null;
                 final String label = type == WriterDoc.CODE ? "</>  " + (language != null ? language : LocaleController.getString(R.string.NilakWriterCode)) + "  ▾"
                     : "💡  " + LocaleController.getString(R.string.NilakWriterNote);
-                canvas.drawText(label, type == WriterDoc.CODE ? dp(36) : dp(40), dp(29), markPaint);
+                canvas.drawText(label, type == WriterDoc.CODE ? dp(34) : dp(40), type == WriterDoc.CODE ? dp(27) : dp(29), markPaint);
                 if (type == WriterDoc.CALLOUT) {
                     markPaint.setColor(TigiStyle.accent());
                     canvas.drawRoundRect(new android.graphics.RectF(dp(26), dp(18), dp(30), getHeight() - dp(18)), dp(2), dp(2), markPaint);

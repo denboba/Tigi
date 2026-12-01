@@ -10934,6 +10934,7 @@
     <string name="NilakWriterUpdate">Update Barruu</string>
     <string name="NilakWriterKeepEditing">Keep editing</string>
     <string name="NilakWriterEmpty">Write a title or a few words first</string>
+    <string name="NilakWriterAddHere">Add a block here</string>
     <string name="NilakWriterAdd">Add to your Barruu</string>
     <string name="NilakWriterHeading">Heading</string>
     <string name="NilakWriterQuote">Quote</string>
@@ -11289,6 +11290,8 @@
     <string name="NilakShareMore">More apps</string>
     <string name="NilakShareLinkOnly">The photo or video isn\'t on your phone yet, so other apps get the link. Open it once to share the media itself.</string>
     <string name="NilakSharedFrom">Shared from Nilak</string>
+    <string name="NilakShareStillSending">Still sending. You can share it as soon as it is posted.</string>
+    <string name="NilakMoreFrom">More from %1$s</string>
     <string name="NilakShareFailed">Couldn\'t open that app.</string>
     <string name="NilakBriefReminder">Daily reminder</string>
     <string name="NilakReminderOff">Off</string>

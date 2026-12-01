@@ -310,15 +310,18 @@ public class WriterHomeActivity extends BaseFragment {
     private void showPublishedMenu(MessageObject message) {
         final CharSequence[] items = {
             LocaleController.getString(R.string.NilakReadArticle),
+            LocaleController.getString(R.string.ShareFile),
             LocaleController.getString(R.string.NilakWriterEdit),
             LocaleController.getString(R.string.Delete)
         };
-        final int[] icons = {R.drawable.msg_openin, R.drawable.msg_edit, R.drawable.msg_delete};
+        final int[] icons = {R.drawable.msg_openin, R.drawable.msg_share, R.drawable.msg_edit, R.drawable.msg_delete};
         final BottomSheet.Builder builder = new BottomSheet.Builder(getParentActivity());
         builder.setItems(items, icons, (dialog, which) -> {
             if (which == 0) {
                 read(message);
             } else if (which == 1) {
+                org.telegram.ui.TigiShare.showArticle(this, message);
+            } else if (which == 2) {
                 edit(message);
             } else {
                 confirmDeletePublished(message);

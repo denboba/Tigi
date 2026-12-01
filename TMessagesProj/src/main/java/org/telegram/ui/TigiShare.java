@@ -50,8 +50,26 @@ public final class TigiShare {
     private TigiShare() {
     }
 
+    /** A Barruu from any chat (channel, group or private), shared with its title, subtitle and link when it has one */
+    public static void showArticle(BaseFragment fragment, MessageObject message) {
+        if (fragment == null || message == null) {
+            return;
+        }
+        if (message.getId() <= 0 || message.isSending()) {
+            // The post has no number on the server yet, so there is nothing to forward or link to
+            BulletinFactory.of(fragment).createSimpleBulletin(R.raw.info, LocaleController.getString(R.string.NilakShareStillSending)).show();
+            return;
+        }
+        final long dialogId = message.getDialogId();
+        final TLRPC.Chat chat = dialogId < 0 ? fragment.getMessagesController().getChat(-dialogId) : null;
+        final String title = TigiArticle.titleOf(message);
+        final String subtitle = TigiArticle.subtitleOf(message);
+        show(fragment, chat, message, message, TextUtils.isEmpty(subtitle) ? title : title + "\n" + subtitle);
+    }
+
+    /** `chat` is null for posts in private chats: those share without a link */
     public static void show(BaseFragment fragment, TLRPC.Chat chat, MessageObject primary, MessageObject media, CharSequence caption) {
-        if (fragment == null || fragment.getParentActivity() == null || chat == null || primary == null) {
+        if (fragment == null || fragment.getParentActivity() == null || primary == null) {
             return;
         }
         final Context context = fragment.getParentActivity();
@@ -78,7 +96,7 @@ public final class TigiShare {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.addView(target(context, R.drawable.tigi_comment_24, LocaleController.getString(R.string.NilakShareFriends), () -> {
             sheet.dismiss();
-            fragment.showDialog(ShareAlert.createShareAlert(context, primary, null, ChatObject.isChannelAndNotMegaGroup(chat), link, false));
+            fragment.showDialog(ShareAlert.createShareAlert(context, primary, null, chat != null && ChatObject.isChannelAndNotMegaGroup(chat), link, false));
         }), LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
         if (isInstalled(context, WHATSAPP)) {
             row.addView(target(context, R.drawable.tigi_share_24, "WhatsApp", () -> {
@@ -136,6 +154,9 @@ public final class TigiShare {
     }
 
     static String publicLink(TLRPC.Chat chat, MessageObject message) {
+        if (chat == null || message.getId() <= 0) {
+            return null;
+        }
         final String username = ChatObject.getPublicUsername(chat);
         return TextUtils.isEmpty(username) ? null : "https://t.me/" + username + "/" + message.getId();
     }

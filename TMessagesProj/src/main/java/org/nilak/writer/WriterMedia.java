@@ -20,8 +20,7 @@ public final class WriterMedia {
 
     public static final String PREFIX = "tgdoc:";
 
-    private static final float STICKER_SHARE = 0.72f;
-    private static final int STICKER_MAX = 300;
+    private static final int STICKER_MAX = 480;
 
     private static final int MAX_BIG_EMOJI = 3;
     private static final float[] EMOJI_SIZES = {44f, 36f, 30f};
@@ -45,11 +44,11 @@ public final class WriterMedia {
         return EMOJI_SIZES[Math.max(1, Math.min(MAX_BIG_EMOJI, count)) - 1];
     }
 
-    /** A sticker's side in pixels: big like a photo (about three quarters of the page), as stickers are in chats */
-    public static int stickerSize() {
+    /** A sticker's side in pixels: the full text width (the page less `marginDp` in all), like a photo */
+    public static int stickerSize(int marginDp) {
         final int page = Math.min(org.telegram.messenger.AndroidUtilities.displaySize.x, org.telegram.messenger.AndroidUtilities.displaySize.y)
-            - org.telegram.messenger.AndroidUtilities.dp(44);
-        return Math.min(Math.round(page * STICKER_SHARE), org.telegram.messenger.AndroidUtilities.dp(STICKER_MAX));
+            - org.telegram.messenger.AndroidUtilities.dp(marginDp);
+        return Math.min(page, org.telegram.messenger.AndroidUtilities.dp(STICKER_MAX));
     }
 
     private WriterMedia() {

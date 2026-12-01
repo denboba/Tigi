@@ -286,6 +286,12 @@ public final class BarruuPanel {
             dismiss();
             TigiArticleReaderActivity.open(fragment, message);
         });
+        items.add(LocaleController.getString(R.string.ShareFile));
+        icons.add(R.drawable.msg_share);
+        actions.add(() -> {
+            dismiss();
+            org.telegram.ui.TigiShare.showArticle(fragment, message);
+        });
         if (mine) {
             items.add(LocaleController.getString(R.string.NilakWriterEdit));
             icons.add(R.drawable.msg_edit);

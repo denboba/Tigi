@@ -24,6 +24,10 @@ dependencies {
 }
 
 android {
+    // Nilak: AGP 9 removed android.defaults.buildfeatures.buildconfig; this module reads BuildConfig
+    buildFeatures {
+        buildConfig true
+    }
     compileSdk 36
     buildToolsVersion '36.0.0'
 

@@ -282,7 +282,7 @@ public final class WriterBridge {
                 } else if (block.type == TigiArticle.BLOCK_CALLOUT) {
                     doc.blocks.add(new WriterDoc.Block(WriterDoc.CALLOUT, block.text, block.kind));
                 } else if (block.type == TigiArticle.BLOCK_CODE) {
-                    doc.blocks.add(new WriterDoc.Block(WriterDoc.CODE, block.text != null ? block.text.toString() : ""));
+                    doc.blocks.add(new WriterDoc.Block(WriterDoc.CODE, block.text != null ? block.text.toString() : "", TextUtils.isEmpty(block.path) ? null : block.path));
                 } else if (block.type == TigiArticle.BLOCK_LINK && block.url != null) {
                     doc.blocks.add(new WriterDoc.Block(WriterDoc.EMBED, block.url));
                 } else if (block.type == TigiArticle.BLOCK_TABLE) {

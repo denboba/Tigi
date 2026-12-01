@@ -515,6 +515,7 @@ public final class TigiArticle {
                 paragraph = flush(blocks, paragraph);
                 list = null;
                 quote = null;
+                final String codeLanguage = line.substring(3).trim().toLowerCase(java.util.Locale.ROOT);
                 final StringBuilder code = new StringBuilder();
                 i++;
                 while (i < lines.length && !lines[i].trim().startsWith("```")) {
@@ -526,6 +527,8 @@ public final class TigiArticle {
                 }
                 final Block block = new Block(BLOCK_CODE);
                 block.text = code.toString();
+                // The language after the opening fence ("```python"), for syntax colours
+                block.path = codeLanguage;
                 blocks.add(block);
                 i++;
                 continue;

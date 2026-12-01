@@ -468,8 +468,14 @@ public class TigiArticleReaderActivity extends BaseFragment {
                 view.setPadding(0, dp(8), 0, 0);
                 return view;
             }
-            case TigiArticle.BLOCK_PARAGRAPH:
-                return text(context, block.text, 17 * s, ink);
+            case TigiArticle.BLOCK_PARAGRAPH: {
+                final String mention = org.nilak.writer.WriterMentions.onlyMention(block.text);
+                if (mention != null) {
+                    return mentionCard(context, mention);
+                }
+                final int emoji = org.nilak.writer.WriterMedia.emojiOnlyCount(block.text);
+                return text(context, block.text, (emoji > 0 ? org.nilak.writer.WriterMedia.emojiSize(emoji) : 17) * s, ink);
+            }
             case TigiArticle.BLOCK_QUOTE: {
                 final LinearLayout box = new LinearLayout(context);
                 box.setOrientation(LinearLayout.HORIZONTAL);
@@ -550,7 +556,9 @@ public class TigiArticleReaderActivity extends BaseFragment {
                 header.setGravity(Gravity.CENTER_VERTICAL);
                 header.setPadding(dp(14), dp(8), dp(6), 0);
                 final TextView kind = new TextView(context);
-                kind.setText("</>  " + LocaleController.getString(R.string.NilakWriterCode));
+                final String language = org.nilak.writer.WriterCode.effective(block.path, block.text);
+                final String languageName = org.nilak.writer.WriterCode.name(language);
+                kind.setText("</>  " + (languageName != null ? languageName : LocaleController.getString(R.string.NilakWriterCode)));
                 kind.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
                 kind.setTypeface(TigiStyle.displayBold());
                 kind.setTextColor(0xFFB9A6E0);
@@ -580,6 +588,10 @@ public class TigiArticleReaderActivity extends BaseFragment {
                 view.setLineSpacing(0, 1.35f);
                 view.setPadding(dp(14), dp(8), dp(14), dp(14));
                 view.setTextIsSelectable(true);
+                // Syntax colours made for the dark card, applied once Telegram's highlighter answers
+                final android.text.SpannableString colored = new android.text.SpannableString(block.text != null ? block.text.toString() : "");
+                view.setText(colored, TextView.BufferType.SPANNABLE);
+                org.nilak.writer.WriterCode.highlight((android.text.Spannable) view.getText(), language, view::invalidate);
                 box.addView(view);
                 card.addView(box, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
                 return card;
@@ -747,6 +759,87 @@ public class TigiArticleReaderActivity extends BaseFragment {
         return Theme.isCurrentThemeDark() ? 0xFFD9C6FA : 0xFF3D1F72;
     }
 
+    /** "@name" alone on a line: the person's or channel's photo, name and what it is, opening their profile */
+    private View mentionCard(Context context, String username) {
+        final LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        final android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
+        shape.setCornerRadius(dp(16));
+        shape.setColor(Theme.isCurrentThemeDark() ? 0xFF1B1820 : 0xFFFFFFFF);
+        shape.setStroke(dp(1), Theme.isCurrentThemeDark() ? 0xFF3A3346 : 0xFFE3D9F2);
+        card.setBackground(shape);
+        final org.telegram.ui.Components.BackupImageView avatar = new org.telegram.ui.Components.BackupImageView(context);
+        avatar.setRoundRadius(dp(MENTION_AVATAR / 2f));
+        final LinearLayout texts = new LinearLayout(context);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        final TextView name = new TextView(context);
+        name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f);
+        name.setTypeface(TigiStyle.displayBold());
+        name.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        final TextView sub = new TextView(context);
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        sub.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+        sub.setSingleLine(true);
+        sub.setEllipsize(TextUtils.TruncateAt.END);
+        texts.addView(name);
+        texts.addView(sub);
+        final TextView open = new TextView(context);
+        open.setText(LocaleController.getString(R.string.NilakMentionOpen));
+        open.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+        open.setTypeface(TigiStyle.displayBold());
+        open.setTextColor(0xFFFFFFFF);
+        open.setGravity(Gravity.CENTER);
+        open.setPadding(dp(14), 0, dp(14), 0);
+        open.setBackground(TigiStyle.primaryPill(16));
+        open.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        if (LocaleController.isRTL) {
+            name.setGravity(Gravity.RIGHT);
+            sub.setGravity(Gravity.RIGHT);
+            card.addView(open, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 32));
+            card.addView(texts, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 10, 0, 12, 0));
+            card.addView(avatar, LayoutHelper.createLinear(MENTION_AVATAR, MENTION_AVATAR));
+        } else {
+            card.addView(avatar, LayoutHelper.createLinear(MENTION_AVATAR, MENTION_AVATAR));
+            card.addView(texts, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 12, 0, 10, 0));
+            card.addView(open, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 32));
+        }
+        final Runnable bind = () -> {
+            final org.telegram.tgnet.TLObject peer = getMessagesController().getUserOrChat(username);
+            final org.telegram.ui.Components.AvatarDrawable placeholder = new org.telegram.ui.Components.AvatarDrawable();
+            if (peer != null) {
+                placeholder.setInfo(currentAccount, peer);
+                avatar.setForUserOrChat(peer, placeholder);
+            } else {
+                placeholder.setInfo(0, username, null);
+                avatar.setImageDrawable(placeholder);
+            }
+            name.setText(org.nilak.writer.WriterMentions.title(peer, username));
+            sub.setText(org.nilak.writer.WriterMentions.subtitle(peer, username));
+            card.setContentDescription(name.getText() + ", " + sub.getText());
+        };
+        org.nilak.writer.WriterMentions.peer(currentAccount, username, () -> {
+            if (!destroyed) {
+                bind.run();
+            }
+        });
+        bind.run();
+        card.setOnClickListener(v -> {
+            final long dialogId = org.nilak.writer.WriterMentions.dialogId(getMessagesController().getUserOrChat(username));
+            if (dialogId != 0) {
+                TigiNavigation.openProfile(this, dialogId);
+            } else {
+                Browser.openUrl(getParentActivity(), "https://t.me/" + username);
+            }
+        });
+        return card;
+    }
+
+    private static final int MENTION_AVATAR = 44;
+
     private View telegramDocumentView(Context context, TLRPC.Document document) {
         if (document == null) {
             return null;
@@ -755,12 +848,13 @@ public class TigiArticleReaderActivity extends BaseFragment {
         final FrameLayout box = new FrameLayout(context);
         if (org.nilak.writer.WriterMedia.isSticker(document)) {
             image.setAspectFit(true);
-            box.addView(image, LayoutHelper.createFrame(180, 180, Gravity.CENTER));
+            final int side = org.nilak.writer.WriterMedia.stickerSize();
+            box.addView(image, new FrameLayout.LayoutParams(side, side, Gravity.CENTER));
             box.setContentDescription(LocaleController.getString(R.string.AttachSticker));
             org.nilak.writer.WriterMedia.bind(image.getImageReceiver(), document);
             final LinearLayout wrapper = new LinearLayout(context);
             wrapper.setGravity(Gravity.CENTER_HORIZONTAL);
-            wrapper.addView(box, LayoutHelper.createLinear(180, 180));
+            wrapper.addView(box, new LinearLayout.LayoutParams(side, side));
             return wrapper;
         }
         final int width = AndroidUtilities.displaySize.x - dp(40);
@@ -770,6 +864,15 @@ public class TigiArticleReaderActivity extends BaseFragment {
         box.addView(image, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         box.setContentDescription(LocaleController.getString(R.string.AttachGif));
         org.nilak.writer.WriterMedia.bind(image.getImageReceiver(), document);
+        final TextView gifLabel = new TextView(context);
+        gifLabel.setText("GIF");
+        gifLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+        gifLabel.setTypeface(TigiStyle.displayBold());
+        gifLabel.setTextColor(0xFFFFFFFF);
+        gifLabel.setPadding(dp(7), dp(2), dp(7), dp(2));
+        gifLabel.setBackground(Theme.createRoundRectDrawable(dp(8), 0x99140A28));
+        gifLabel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        box.addView(gifLabel, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT, 10, 10, 0, 0));
         final LinearLayout wrapper = new LinearLayout(context);
         wrapper.addView(box, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, height));
         return wrapper;

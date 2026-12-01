@@ -11231,6 +11231,16 @@
     <string name="NilakTimesAverage">%1$s× your average</string>
     <string name="NilakOpenPost">Open post</string>
     <string name="NilakDetailedPostStats">Detailed post statistics</string>
+    <string name="NilakWriterCodeAuto">Auto</string>
+    <string name="NilakWriterReorder">Reorder</string>
+    <string name="NilakWriterReorderTitle">Reorder blocks</string>
+    <string name="NilakWriterReorderInfo">Drag a block by its handle to move it.</string>
+    <string name="NilakWriterEmptyLine">Empty line</string>
+    <string name="NilakWriterSectionText">Text</string>
+    <string name="NilakWriterSectionMedia">Media</string>
+    <string name="NilakWriterSectionBlocks">Blocks</string>
+    <string name="NilakMentionOpen">Open</string>
+    <string name="NilakMentionBot">Bot</string>
     <string name="NilakFindFriendsAction">Tap to find people in your contacts</string>
     <string name="NilakFriendsEmpty">Posts from friends who have a Nilak profile show here. Friends are people you and they both have as contacts.</string>
     <string name="NilakMore">More</string>

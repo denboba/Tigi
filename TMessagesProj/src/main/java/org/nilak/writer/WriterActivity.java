@@ -54,6 +54,14 @@ public class WriterActivity extends BaseFragment {
 
     private static final long SAVE_DELAY_MS = 800;
     private static final int DESTINATION_AVATAR = 20;
+    private static final float PARAGRAPH_TEXT_SIZE = 17f;
+    private static final long CODE_HIGHLIGHT_DELAY_MS = 400;
+    private static final int CODE_LABEL_HEIGHT = 40;
+    private static final int MENTION_AVATAR = 40;
+    private static final int MENTION_CARD_HEIGHT = 76;
+    private static final int REORDER_ROW_HEIGHT = 56;
+    private static final int INSERT_COLUMNS = 5;
+    private static final int INSERT_TILE = 48;
 
     private WriterDoc doc;
     /** The published post being edited, when known (else it is looked up from the draft before publishing). */
@@ -205,8 +213,13 @@ public class WriterActivity extends BaseFragment {
             page.addView(destinationChip(context, target), LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 30, 16, 2, 16, 4));
         }
 
+        final View headerLine = new View(context);
+        headerLine.setBackgroundColor(Theme.multAlpha(TigiStyle.accent(), dark() ? 0.30f : 0.16f));
+        headerLine.setAlpha(0f);
+        page.addView(headerLine, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 1));
         scroll = new ScrollView(context);
         scroll.setFillViewport(true);
+        scroll.setOnScrollChangeListener((v, x, y, oldX, oldY) -> headerLine.setAlpha(Math.min(1f, y / (float) dp(24))));
         final LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(0, dp(4), 0, dp(120));
@@ -258,9 +271,14 @@ public class WriterActivity extends BaseFragment {
         // tapping the empty space under the text continues at the end
         final View tail = new View(context);
         tail.setOnClickListener(v -> {
-            if (column.getChildCount() > 0) {
-                final BlockEdit last = (BlockEdit) column.getChildAt(column.getChildCount() - 1);
+            final BlockEdit last = column.getChildCount() > 0 ? (BlockEdit) column.getChildAt(column.getChildCount() - 1) : null;
+            if (last != null && isTextBlock(last.type)) {
                 focusBlock(last, last.length());
+            } else {
+                final BlockEdit line = newBlockView(getParentActivity(), WriterDoc.PARAGRAPH, "");
+                column.addView(line);
+                focusBlock(line, 0);
+                changed();
             }
         });
         content.addView(tail, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 0, 1f));
@@ -1219,6 +1237,236 @@ public class WriterActivity extends BaseFragment {
         changed();
     }
 
+    /** Blocks the cursor can go into: everything but photos, videos, stickers, GIFs, tables, quizzes and dividers */
+    private static boolean isTextBlock(int type) {
+        return !WriterDoc.isMedia(type) && type != WriterDoc.TABLE && type != WriterDoc.POLL && type != WriterDoc.DIVIDER;
+    }
+
+    /** The code box's language: picked here, or guessed from the code (Auto) */
+    private void showLanguagePicker(BlockEdit edit) {
+        final org.telegram.ui.Components.ItemOptions options = org.telegram.ui.Components.ItemOptions.makeOptions(this, edit);
+        options.addChecked(TextUtils.isEmpty(edit.path), LocaleController.getString(R.string.NilakWriterCodeAuto), () -> setCodeLanguage(edit, null));
+        for (String language : WriterCode.LANGUAGES) {
+            options.addChecked(language.equals(edit.path), WriterCode.name(language), () -> setCodeLanguage(edit, language));
+        }
+        options.setMaxHeight(AndroidUtilities.displaySize.y / 2).show();
+    }
+
+    private void setCodeLanguage(BlockEdit edit, String language) {
+        edit.path = language;
+        edit.invalidate();
+        edit.scheduleHighlight();
+        changed();
+    }
+
+    /** Every block in a list to drag into a new order; Done puts them in that order */
+    private void openReorderSheet() {
+        final Context context = getParentActivity();
+        if (context == null || column == null || column.getChildCount() < 2) {
+            return;
+        }
+        AndroidUtilities.hideKeyboard(root);
+        hideEmojiPanel();
+        final java.util.ArrayList<BlockEdit> order = new java.util.ArrayList<>();
+        for (int i = 0; i < column.getChildCount(); i++) {
+            order.add((BlockEdit) column.getChildAt(i));
+        }
+        final LinearLayout box = new LinearLayout(context);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(Theme.createRoundRectDrawable(dp(18), 0, dark() ? 0xFF1A1326 : 0xFFF7F2FD));
+        final LinearLayout header = new LinearLayout(context);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(20), dp(14), dp(12), dp(6));
+        final TextView title = new TextView(context);
+        title.setText(LocaleController.getString(R.string.NilakWriterReorderTitle));
+        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+        title.setTypeface(TigiStyle.displayExtraBold());
+        title.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+        header.addView(title, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+        final TextView done = pill(context, R.string.Done, true);
+        header.addView(done, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 34));
+        box.addView(header, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        final TextView info = new TextView(context);
+        info.setText(LocaleController.getString(R.string.NilakWriterReorderInfo));
+        info.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        info.setTextColor(Theme.getColor(Theme.key_dialogTextGray3));
+        info.setPadding(dp(20), 0, dp(20), dp(8));
+        box.addView(info);
+        final androidx.recyclerview.widget.RecyclerView list = new androidx.recyclerview.widget.RecyclerView(context);
+        list.setLayoutManager(new androidx.recyclerview.widget.LinearLayoutManager(context));
+        final androidx.recyclerview.widget.ItemTouchHelper[] helper = new androidx.recyclerview.widget.ItemTouchHelper[1];
+        final androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder> adapter = new androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
+            @Override
+            public androidx.recyclerview.widget.RecyclerView.ViewHolder onCreateViewHolder(android.view.ViewGroup parent, int viewType) {
+                final LinearLayout row = new LinearLayout(context);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(16), 0, dp(8), 0);
+                row.setLayoutParams(new androidx.recyclerview.widget.RecyclerView.LayoutParams(LayoutHelper.MATCH_PARENT, dp(REORDER_ROW_HEIGHT)));
+                final android.widget.ImageView icon = new android.widget.ImageView(context);
+                icon.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+                icon.setColorFilter(new android.graphics.PorterDuffColorFilter(TigiStyle.accent(), android.graphics.PorterDuff.Mode.SRC_IN));
+                icon.setBackground(Theme.createRoundRectDrawable(dp(10), Theme.multAlpha(TigiStyle.accent(), dark() ? 0.20f : 0.10f)));
+                row.addView(icon, LayoutHelper.createLinear(34, 34));
+                final TextView label = new TextView(context);
+                label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+                label.setSingleLine(true);
+                label.setEllipsize(TextUtils.TruncateAt.END);
+                row.addView(label, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 12, 0, 8, 0));
+                final android.widget.ImageView handle = new android.widget.ImageView(context);
+                handle.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+                handle.setImageResource(R.drawable.list_reorder);
+                handle.setColorFilter(new android.graphics.PorterDuffColorFilter(Theme.getColor(Theme.key_dialogTextGray3), android.graphics.PorterDuff.Mode.SRC_IN));
+                handle.setContentDescription(LocaleController.getString(R.string.NilakWriterReorder));
+                row.addView(handle, LayoutHelper.createLinear(44, 44));
+                final androidx.recyclerview.widget.RecyclerView.ViewHolder holder = new androidx.recyclerview.widget.RecyclerView.ViewHolder(row) {
+                };
+                handle.setOnTouchListener((v, event) -> {
+                    if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                        helper[0].startDrag(holder);
+                    }
+                    return false;
+                });
+                return holder;
+            }
+
+            @Override
+            public void onBindViewHolder(androidx.recyclerview.widget.RecyclerView.ViewHolder holder, int position) {
+                final LinearLayout row = (LinearLayout) holder.itemView;
+                final BlockEdit block = order.get(position);
+                ((android.widget.ImageView) row.getChildAt(0)).setImageResource(blockIcon(block.type));
+                final TextView label = (TextView) row.getChildAt(1);
+                final String summary = blockSummary(block);
+                label.setText(summary != null ? summary : LocaleController.getString(R.string.NilakWriterEmptyLine));
+                label.setTextColor(summary != null ? Theme.getColor(Theme.key_dialogTextBlack) : Theme.getColor(Theme.key_dialogTextGray3));
+            }
+
+            @Override
+            public int getItemCount() {
+                return order.size();
+            }
+        };
+        list.setAdapter(adapter);
+        helper[0] = new androidx.recyclerview.widget.ItemTouchHelper(new androidx.recyclerview.widget.ItemTouchHelper.SimpleCallback(
+            androidx.recyclerview.widget.ItemTouchHelper.UP | androidx.recyclerview.widget.ItemTouchHelper.DOWN, 0) {
+            @Override
+            public boolean onMove(androidx.recyclerview.widget.RecyclerView recyclerView, androidx.recyclerview.widget.RecyclerView.ViewHolder from, androidx.recyclerview.widget.RecyclerView.ViewHolder to) {
+                final int a = from.getAdapterPosition();
+                final int b = to.getAdapterPosition();
+                if (a < 0 || b < 0) {
+                    return false;
+                }
+                order.add(b, order.remove(a));
+                adapter.notifyItemMoved(a, b);
+                return true;
+            }
+
+            @Override
+            public void onSwiped(androidx.recyclerview.widget.RecyclerView.ViewHolder viewHolder, int direction) {
+            }
+
+            @Override
+            public void onSelectedChanged(androidx.recyclerview.widget.RecyclerView.ViewHolder viewHolder, int actionState) {
+                super.onSelectedChanged(viewHolder, actionState);
+                if (viewHolder != null && actionState == androidx.recyclerview.widget.ItemTouchHelper.ACTION_STATE_DRAG) {
+                    viewHolder.itemView.setBackground(Theme.createRoundRectDrawable(dp(14), dark() ? 0xFF2A2533 : 0xFFFFFFFF));
+                    viewHolder.itemView.setElevation(dp(4));
+                }
+            }
+
+            @Override
+            public void clearView(androidx.recyclerview.widget.RecyclerView recyclerView, androidx.recyclerview.widget.RecyclerView.ViewHolder viewHolder) {
+                super.clearView(recyclerView, viewHolder);
+                viewHolder.itemView.setBackground(null);
+                viewHolder.itemView.setElevation(0);
+            }
+        });
+        helper[0].attachToRecyclerView(list);
+        final int maxHeight = Math.min(dp(REORDER_ROW_HEIGHT) * order.size(), Math.round(AndroidUtilities.displaySize.y * 0.6f));
+        box.addView(list, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, Math.round(maxHeight / AndroidUtilities.density)));
+        box.addView(new View(context), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 12));
+        final BottomSheet.Builder builder = new BottomSheet.Builder(context);
+        builder.setCustomView(box);
+        final BottomSheet sheet = builder.create();
+        // Dragging a block down must not swipe the sheet away
+        sheet.setCanDismissWithSwipe(false);
+        done.setOnClickListener(v -> {
+            applyOrder(order);
+            sheet.dismiss();
+        });
+        showDialog(sheet);
+    }
+
+    private void applyOrder(java.util.ArrayList<BlockEdit> order) {
+        if (column == null) {
+            return;
+        }
+        boolean isChanged = false;
+        for (int i = 0; i < order.size() && !isChanged; i++) {
+            isChanged = column.getChildAt(i) != order.get(i);
+        }
+        if (!isChanged) {
+            return;
+        }
+        if (focused != null) {
+            focused.clearFocus();
+        }
+        binding = true;
+        column.removeAllViews();
+        for (BlockEdit block : order) {
+            column.addView(block);
+        }
+        binding = false;
+        for (BlockEdit block : order) {
+            // numbered lists count again in their new places; the first line's hint follows
+            block.applyHint();
+            block.invalidate();
+        }
+        changed();
+    }
+
+    private static int blockIcon(int type) {
+        switch (type) {
+            case WriterDoc.HEADING: return R.drawable.iv_h;
+            case WriterDoc.QUOTE: return R.drawable.iv_quote;
+            case WriterDoc.BULLET: return R.drawable.iv_list;
+            case WriterDoc.NUMBER: return R.drawable.iv_ordered_list;
+            case WriterDoc.PHOTO:
+            case WriterDoc.STICKER:
+            case WriterDoc.GIF: return R.drawable.iv_media;
+            case WriterDoc.VIDEO: return R.drawable.input_video;
+            case WriterDoc.POLL: return R.drawable.filled_chatlist_poll;
+            case WriterDoc.TABLE: return R.drawable.iv_table;
+            case WriterDoc.CODE: return R.drawable.iv_code;
+            case WriterDoc.CALLOUT: return R.drawable.menu_lightbulb;
+            case WriterDoc.EMBED: return R.drawable.msg_link;
+            case WriterDoc.DIVIDER: return R.drawable.iv_divider;
+            default: return R.drawable.msg_text_outlined;
+        }
+    }
+
+    /** One line about a block for the reorder list; null for an empty line */
+    private static String blockSummary(BlockEdit block) {
+        final String text = block.getText().toString().trim();
+        final String first = text.isEmpty() ? "" : text.split("\n", 2)[0];
+        switch (block.type) {
+            case WriterDoc.PHOTO: return labelled(R.string.NilakWriterPhoto, first);
+            case WriterDoc.VIDEO: return labelled(R.string.NilakWriterVideo, first);
+            case WriterDoc.STICKER: return LocaleController.getString(R.string.AttachSticker);
+            case WriterDoc.GIF: return labelled(R.string.AttachGif, first);
+            case WriterDoc.TABLE: return LocaleController.getString(R.string.NilakWriterTable);
+            case WriterDoc.POLL: return labelled(R.string.NilakWriterQuiz, first);
+            case WriterDoc.DIVIDER: return LocaleController.getString(R.string.NilakWriterDivider);
+            case WriterDoc.CODE: return labelled(R.string.NilakWriterCode, first);
+            default: return first.isEmpty() ? null : first;
+        }
+    }
+
+    private static String labelled(int label, String text) {
+        return text.isEmpty() ? LocaleController.getString(label) : LocaleController.getString(label) + " · " + text;
+    }
+
     /** The number shown before a numbered item: its place among the numbered items right above it. */
     private int numberOf(BlockEdit edit) {
         int number = 1;
@@ -1472,68 +1720,72 @@ public class WriterActivity extends BaseFragment {
         collect();
         final LinearLayout column = new LinearLayout(context);
         column.setOrientation(LinearLayout.VERTICAL);
-        column.setPadding(dp(12), dp(4), dp(12), dp(16));
-        final TextView header = new TextView(context);
-        header.setText(LocaleController.getString(R.string.NilakWriterAdd));
-        header.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
-        header.setTypeface(TigiStyle.displayExtraBold());
-        header.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-        header.setPadding(dp(8), dp(8), dp(8), dp(12));
-        column.addView(header);
+        column.setPadding(dp(14), dp(6), dp(14), dp(14));
         final BottomSheet[] sheet = new BottomSheet[1];
-        // {label, block type to insert (-1 = coming soon)}
-        // emoji, stickers and GIFs all come from 😊 on the toolbar (Telegram's keyboard), so they are not repeated here
-        final int[][] items = {
-            {R.string.NilakWriterHeading, WriterDoc.HEADING, R.drawable.iv_h}, {R.string.NilakWriterQuote, WriterDoc.QUOTE, R.drawable.iv_quote},
-            {R.string.NilakWriterList, WriterDoc.BULLET, R.drawable.iv_list}, {R.string.NilakWriterNumbers, WriterDoc.NUMBER, R.drawable.iv_ordered_list},
-            {R.string.NilakWriterPhoto, WriterDoc.PHOTO, R.drawable.iv_media}, {R.string.NilakWriterVideo, WriterDoc.VIDEO, R.drawable.input_video},
-            {R.string.NilakWriterQuiz, WriterDoc.POLL, R.drawable.filled_chatlist_poll}, {R.string.NilakWriterTable, WriterDoc.TABLE, R.drawable.iv_table},
-            {R.string.NilakWriterCode, WriterDoc.CODE, R.drawable.iv_code}, {R.string.NilakWriterNote, WriterDoc.CALLOUT, R.drawable.menu_lightbulb},
-            {R.string.NilakWriterEmbed, WriterDoc.EMBED, R.drawable.msg_link}, {R.string.NilakWriterMention, MENTION, R.drawable.filled_chatlist_mention},
-            {R.string.NilakWriterDivider, WriterDoc.DIVIDER, R.drawable.iv_divider}
-        };
-        LinearLayout row = null;
-        for (int i = 0; i < items.length; i++) {
-            if (i % 4 == 0) {
-                row = new LinearLayout(context);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                column.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 12));
-            }
-            final boolean live = items[i][1] >= 0;
-            final int blockType = items[i][1];
-            row.addView(insertItem(context, items[i][2], items[i][0], live, v -> {
-                if (sheet[0] != null) {
-                    sheet[0].dismiss();
-                }
-                if (!live) {
-                    BulletinFactory.of(this).createSimpleBulletin(R.raw.info, LocaleController.getString(R.string.NilakWriterSoonToast)).show();
-                } else if (blockType == WriterDoc.PHOTO) {
-                    pickPhoto();
-                } else if (blockType == WriterDoc.VIDEO) {
-                    pickVideo();
-                } else if (blockType == MENTION) {
-                    final BlockEdit target = textTarget();
-                    if (target != null) {
-                        final int at = target.getSelectionEnd() >= 0 ? target.getSelectionEnd() : target.length();
-                        final boolean space = at > 0 && !Character.isWhitespace(target.getText().charAt(at - 1));
-                        focusBlock(target, at);
-                        insertText(target, space ? " @" : "@");
-                        checkMention(target);
-                    }
-                } else {
-                    insertBlock(blockType);
-                }
-            }), LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+        // Title, with Reorder for moving blocks around
+        final LinearLayout header = new LinearLayout(context);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(6), dp(8), dp(2), dp(4));
+        final TextView title = new TextView(context);
+        title.setText(LocaleController.getString(R.string.NilakWriterAdd));
+        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
+        title.setTypeface(TigiStyle.displayExtraBold());
+        title.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+        header.addView(title, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+        if (this.column != null && this.column.getChildCount() > 1) {
+            final TextView reorder = pill(context, R.string.NilakWriterReorder, false);
+            reorder.setCompoundDrawablePadding(dp(6));
+            final android.graphics.drawable.Drawable handle = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.list_reorder).mutate();
+            handle.setColorFilter(new android.graphics.PorterDuffColorFilter(TigiStyle.accent(), android.graphics.PorterDuff.Mode.SRC_IN));
+            handle.setBounds(0, 0, dp(18), dp(18));
+            reorder.setCompoundDrawables(handle, null, null, null);
+            reorder.setOnClickListener(v -> {
+                sheet[0].dismiss();
+                openReorderSheet();
+            });
+            header.addView(reorder, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 34));
         }
-        while (row != null && row.getChildCount() < 4) {
-            row.addView(new View(context), LayoutHelper.createLinear(0, 1, 1f));
+        column.addView(header, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        // {label, block type, icon}, in three groups; emoji, stickers and GIFs come from the toolbar's keyboard
+        final int[][][] sections = {
+            {{R.string.NilakWriterHeading, WriterDoc.HEADING, R.drawable.iv_h}, {R.string.NilakWriterQuote, WriterDoc.QUOTE, R.drawable.iv_quote},
+                {R.string.NilakWriterList, WriterDoc.BULLET, R.drawable.iv_list}, {R.string.NilakWriterNumbers, WriterDoc.NUMBER, R.drawable.iv_ordered_list},
+                {R.string.NilakWriterDivider, WriterDoc.DIVIDER, R.drawable.iv_divider}},
+            {{R.string.NilakWriterPhoto, WriterDoc.PHOTO, R.drawable.iv_media}, {R.string.NilakWriterVideo, WriterDoc.VIDEO, R.drawable.input_video},
+                {R.string.NilakWriterQuiz, WriterDoc.POLL, R.drawable.filled_chatlist_poll}, {R.string.NilakWriterTable, WriterDoc.TABLE, R.drawable.iv_table}},
+            {{R.string.NilakWriterCode, WriterDoc.CODE, R.drawable.iv_code}, {R.string.NilakWriterNote, WriterDoc.CALLOUT, R.drawable.menu_lightbulb},
+                {R.string.NilakWriterEmbed, WriterDoc.EMBED, R.drawable.msg_link}, {R.string.NilakWriterMention, MENTION, R.drawable.filled_chatlist_mention}}
+        };
+        final int[] sectionNames = {R.string.NilakWriterSectionText, R.string.NilakWriterSectionMedia, R.string.NilakWriterSectionBlocks};
+        for (int s = 0; s < sections.length; s++) {
+            final TextView name = new TextView(context);
+            name.setText(LocaleController.getString(sectionNames[s]));
+            name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            name.setTypeface(TigiStyle.displayBold());
+            name.setTextColor(Theme.getColor(Theme.key_dialogTextGray3));
+            name.setPadding(dp(6), dp(s == 0 ? 8 : 14), dp(6), dp(8));
+            column.addView(name);
+            final LinearLayout row = new LinearLayout(context);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (int[] item : sections[s]) {
+                final int blockType = item[1];
+                row.addView(insertItem(context, item[2], item[0], true, v -> {
+                    sheet[0].dismiss();
+                    onInsertPicked(blockType);
+                }), LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+            }
+            for (int empty = sections[s].length; empty < INSERT_COLUMNS; empty++) {
+                row.addView(new View(context), LayoutHelper.createLinear(0, 1, 1f));
+            }
+            column.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         }
         final TextView words = new TextView(context);
         words.setText(LocaleController.formatString(R.string.NilakWriterWords, doc.wordCount(), doc.minutes()));
-        words.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        words.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         words.setTextColor(Theme.getColor(Theme.key_dialogTextGray3));
         words.setGravity(Gravity.END);
-        words.setPadding(dp(8), dp(6), dp(8), 0);
+        words.setPadding(dp(8), dp(14), dp(8), 0);
         column.addView(words, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         // the lilac page inside the sheet
         column.setBackground(Theme.createRoundRectDrawable(dp(18), 0, dark() ? 0xFF1A1326 : 0xFFF7F2FD));
@@ -1541,6 +1793,25 @@ public class WriterActivity extends BaseFragment {
         builder.setCustomView(column);
         sheet[0] = builder.create();
         showDialog(sheet[0]);
+    }
+
+    private void onInsertPicked(int blockType) {
+        if (blockType == WriterDoc.PHOTO) {
+            pickPhoto();
+        } else if (blockType == WriterDoc.VIDEO) {
+            pickVideo();
+        } else if (blockType == MENTION) {
+            final BlockEdit target = textTarget();
+            if (target != null) {
+                final int at = target.getSelectionEnd() >= 0 ? target.getSelectionEnd() : target.length();
+                final boolean space = at > 0 && !Character.isWhitespace(target.getText().charAt(at - 1));
+                focusBlock(target, at);
+                insertText(target, space ? " @" : "@");
+                checkMention(target);
+            }
+        } else {
+            insertBlock(blockType);
+        }
     }
 
     private View insertItem(Context context, int icon, int label, boolean live, View.OnClickListener onClick) {
@@ -1552,8 +1823,9 @@ public class WriterActivity extends BaseFragment {
         glyph.setImageResource(icon);
         glyph.setScaleType(android.widget.ImageView.ScaleType.CENTER);
         glyph.setColorFilter(new android.graphics.PorterDuffColorFilter(live ? TigiStyle.accent() : 0xFFB9B0C7, android.graphics.PorterDuff.Mode.SRC_IN));
-        glyph.setBackground(Theme.createRoundRectDrawable(dp(16), live ? Theme.multAlpha(TigiStyle.accent(), dark() ? 0.20f : 0.10f) : Theme.multAlpha(0xFF8C819E, 0.10f)));
-        tile.addView(glyph, LayoutHelper.createFrame(52, 52, Gravity.CENTER));
+        glyph.setBackground(Theme.createRoundRectDrawable(dp(14), live ? (dark() ? 0xFF2A2533 : 0xFFFFFFFF) : Theme.multAlpha(0xFF8C819E, 0.10f)));
+        glyph.setElevation(live && !dark() ? dp(1) : 0);
+        tile.addView(glyph, LayoutHelper.createFrame(INSERT_TILE, INSERT_TILE, Gravity.CENTER));
         if (!live) {
             final TextView soon = new TextView(context);
             soon.setText(LocaleController.getString(R.string.NilakWriterSoon));
@@ -1564,10 +1836,10 @@ public class WriterActivity extends BaseFragment {
             soon.setBackground(Theme.createRoundRectDrawable(dp(8), Theme.multAlpha(TigiStyle.accent(), 0.14f)));
             tile.addView(soon, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT, 0, 0, 2, 0));
         }
-        item.addView(tile, LayoutHelper.createLinear(64, 58));
+        item.addView(tile, LayoutHelper.createLinear(INSERT_TILE + 8, INSERT_TILE + 6));
         final TextView name = new TextView(context);
         name.setText(LocaleController.getString(label));
-        name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+        name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
         name.setTextColor(live ? Theme.getColor(Theme.key_dialogTextBlack) : 0xFFA79EB6);
         name.setGravity(Gravity.CENTER);
         name.setSingleLine(true);
@@ -1703,7 +1975,10 @@ public class WriterActivity extends BaseFragment {
 
     private class BlockEdit extends org.telegram.ui.Components.EditTextEffects {
         int type = WriterDoc.PARAGRAPH;
+        /** The extra a block keeps: a file for media, the language for code */
         String path;
+        /** The hint of this type of block; shown by applyHint() */
+        private String typeHint;
         /** STICKER / GIF: the Telegram sticker or GIF drawn above the caption. */
         private org.telegram.messenger.ImageReceiver media;
         private int mediaWidth;
@@ -1744,6 +2019,9 @@ public class WriterActivity extends BaseFragment {
                             return;
                         }
                         changed();
+                        if (type == WriterDoc.CODE) {
+                            scheduleHighlight();
+                        }
                         return;
                     }
                     if (newline >= 0) {
@@ -1753,6 +2031,12 @@ public class WriterActivity extends BaseFragment {
                         split(BlockEdit.this, newline);
                         return;
                     }
+                    if (type == WriterDoc.PARAGRAPH) {
+                        fitEmoji();
+                    }
+                    if (type == WriterDoc.CODE) {
+                        scheduleHighlight();
+                    }
                     changed();
                     checkMention(BlockEdit.this);
                 }
@@ -1761,6 +2045,11 @@ public class WriterActivity extends BaseFragment {
                 if (has) {
                     focused = BlockEdit.this;
                     updateToolbar();
+                }
+                applyHint();
+                if (WriterMentions.onlyMention(getText()) != null) {
+                    requestLayout();
+                    invalidate();
                 }
             });
             setOnKeyListener((v, keyCode, event) -> {
@@ -1791,11 +2080,11 @@ public class WriterActivity extends BaseFragment {
                     setGravity(Gravity.TOP | Gravity.LEFT);
                     setPadding(dp(36), dp(40), dp(36), dp(18));
                     setBackground(inset(Theme.createRoundRectDrawable(dp(14), 0xFF1E1A26)));
-                    setHint(LocaleController.getString(R.string.NilakWriterCodeHint));
+                    typeHint = LocaleController.getString(R.string.NilakWriterCodeHint);
                     break;
                 case WriterDoc.POLL:
                     // drawn as a poll card; a tap opens the poll editor
-                    setHint(null);
+                    typeHint = null;
                     setFocusable(false);
                     setFocusableInTouchMode(false);
                     setCursorVisible(false);
@@ -1804,10 +2093,15 @@ public class WriterActivity extends BaseFragment {
                     setPadding(dp(18), dp(10), dp(18), dp(10));
                     setContentDescription(LocaleController.getString(R.string.NilakWriterQuiz));
                     setOnClickListener(v -> openPoll(BlockEdit.this));
+                    setLongClickable(true);
+                    setOnLongClickListener(v -> {
+                        openReorderSheet();
+                        return true;
+                    });
                     break;
                 case WriterDoc.TABLE:
                     // drawn as a grid; a tap opens the table editor (cells, rows, columns)
-                    setHint(null);
+                    typeHint = null;
                     setFocusable(false);
                     setFocusableInTouchMode(false);
                     setCursorVisible(false);
@@ -1816,6 +2110,11 @@ public class WriterActivity extends BaseFragment {
                     setPadding(dp(18), dp(10), dp(18), dp(10));
                     setContentDescription(LocaleController.getString(R.string.NilakWriterTable));
                     setOnClickListener(v -> openTable(BlockEdit.this));
+                    setLongClickable(true);
+                    setOnLongClickListener(v -> {
+                        openReorderSheet();
+                        return true;
+                    });
                     break;
                 case WriterDoc.CALLOUT:
                     setTypeface(Typeface.DEFAULT);
@@ -1823,7 +2122,7 @@ public class WriterActivity extends BaseFragment {
                     setLineSpacing(0, 1.45f);
                     setPadding(dp(40), dp(40), dp(36), dp(18));
                     setBackground(inset(Theme.createRoundRectDrawable(dp(16), Theme.multAlpha(TigiStyle.accent(), dark() ? 0.18f : 0.09f))));
-                    setHint(LocaleController.getString(R.string.NilakWriterNoteHint));
+                    typeHint = LocaleController.getString(R.string.NilakWriterNoteHint);
                     break;
                 case WriterDoc.EMBED:
                     setTypeface(TigiStyle.displayBold());
@@ -1835,7 +2134,7 @@ public class WriterActivity extends BaseFragment {
                     card.setColor(dark() ? 0xFF1B1820 : 0xFFFFFFFF);
                     card.setStroke(dp(1), dark() ? 0xFF3A3346 : 0xFFE3D9F2);
                     setBackground(inset(card));
-                    setHint(LocaleController.getString(R.string.NilakWriterEmbedHint));
+                    typeHint = LocaleController.getString(R.string.NilakWriterEmbedHint);
                     break;
                 case WriterDoc.VIDEO:
                     setTypeface(Typeface.DEFAULT);
@@ -1844,7 +2143,7 @@ public class WriterActivity extends BaseFragment {
                     setGravity(Gravity.CENTER_HORIZONTAL);
                     setPadding(dp(22), dp(10), dp(22), dp(12));
                     setBackground(null);
-                    setHint(LocaleController.getString(R.string.NilakWriterCaptionHint));
+                    typeHint = LocaleController.getString(R.string.NilakWriterCaptionHint);
                     setCompoundDrawablePadding(dp(8));
                     setCompoundDrawables(null, videoDrawable(path), null, null);
                     break;
@@ -1853,7 +2152,7 @@ public class WriterActivity extends BaseFragment {
                     final org.telegram.tgnet.TLRPC.Document document = WriterMedia.decode(path);
                     final int width = AndroidUtilities.displaySize.x - dp(44);
                     if (type == WriterDoc.STICKER) {
-                        mediaWidth = mediaHeight = dp(160);
+                        mediaWidth = mediaHeight = WriterMedia.stickerSize();
                     } else {
                         mediaWidth = width;
                         mediaHeight = Math.max(dp(120), Math.min(dp(400), Math.round(width / WriterMedia.aspect(document))));
@@ -1865,7 +2164,7 @@ public class WriterActivity extends BaseFragment {
                     setPadding(dp(22), dp(10) + mediaHeight + dp(8), dp(22), dp(12));
                     setBackground(null);
                     // a sticker needs no caption; a GIF can have one
-                    setHint(type == WriterDoc.GIF ? LocaleController.getString(R.string.NilakWriterCaptionHint) : null);
+                    typeHint = type == WriterDoc.GIF ? LocaleController.getString(R.string.NilakWriterCaptionHint) : null;
                     setContentDescription(LocaleController.getString(type == WriterDoc.GIF ? R.string.AttachGif : R.string.AttachSticker));
                     setMedia(document);
                     break;
@@ -1876,7 +2175,7 @@ public class WriterActivity extends BaseFragment {
                     setLineSpacing(dp(1), 1f);
                     setPadding(dp(22), dp(14), dp(22), dp(4));
                     setBackground(null);
-                    setHint(LocaleController.getString(R.string.NilakWriterHeading));
+                    typeHint = LocaleController.getString(R.string.NilakWriterHeading);
                     break;
                 case WriterDoc.QUOTE: {
                     setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.ITALIC));
@@ -1896,7 +2195,7 @@ public class WriterActivity extends BaseFragment {
                     }
                     layers.setLayerWidth(0, dp(3));
                     setBackground(layers);
-                    setHint(LocaleController.getString(R.string.NilakWriterQuote));
+                    typeHint = LocaleController.getString(R.string.NilakWriterQuote);
                     break;
                 }
                 case WriterDoc.BULLET:
@@ -1906,7 +2205,7 @@ public class WriterActivity extends BaseFragment {
                     setLineSpacing(0, 1.45f);
                     setPadding(LocaleController.isRTL ? dp(22) : dp(48), dp(2), LocaleController.isRTL ? dp(48) : dp(22), dp(4));
                     setBackground(null);
-                    setHint(LocaleController.getString(R.string.NilakWriterListItem));
+                    typeHint = LocaleController.getString(R.string.NilakWriterListItem);
                     break;
                 case WriterDoc.PHOTO:
                     // the photo above, its caption as the text (small, centred, optional)
@@ -1916,14 +2215,14 @@ public class WriterActivity extends BaseFragment {
                     setGravity(Gravity.CENTER_HORIZONTAL);
                     setPadding(dp(22), dp(10), dp(22), dp(12));
                     setBackground(null);
-                    setHint(LocaleController.getString(R.string.NilakWriterCaptionHint));
+                    typeHint = LocaleController.getString(R.string.NilakWriterCaptionHint);
                     setCompoundDrawablePadding(dp(8));
                     setCompoundDrawables(null, photoDrawable(path), null, null);
                     break;
                 case WriterDoc.DIVIDER:
                     // a quiet break between parts: not text, removed with a tap or Backspace from below
                     setText("");
-                    setHint(null);
+                    typeHint = null;
                     setFocusable(false);
                     setFocusableInTouchMode(false);
                     setCursorVisible(false);
@@ -1933,19 +2232,74 @@ public class WriterActivity extends BaseFragment {
                     setBackground(null);
                     setContentDescription(LocaleController.getString(R.string.NilakWriterDivider));
                     setOnClickListener(v -> confirmRemoveDivider(BlockEdit.this));
+                    setLongClickable(true);
+                    setOnLongClickListener(v -> {
+                        openReorderSheet();
+                        return true;
+                    });
                     break;
                 default:
                     setTypeface(Typeface.DEFAULT);
-                    setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+                    setTextSize(TypedValue.COMPLEX_UNIT_DIP, PARAGRAPH_TEXT_SIZE);
                     setLineSpacing(0, 1.5f);
                     setPadding(dp(22), dp(4), dp(22), dp(8));
                     setBackground(null);
-                    setHint(column != null && (column.getChildCount() == 0 || index == 0) ? LocaleController.getString(R.string.NilakWriterStart) : null);
+                    typeHint = LocaleController.getString(R.string.NilakWriterStart);
             }
             setTextColor(type == WriterDoc.HEADING ? headingInk() : type == WriterDoc.QUOTE ? (dark() ? 0xFFCDBEEA : 0xFF4A3A66) : WriterDoc.isMedia(type) ? muted() | 0xFF000000
                 : type == WriterDoc.EMBED ? TigiStyle.accent() : type == WriterDoc.CODE ? 0xFFE9E3F5 : ink());
             setHintTextColor(type == WriterDoc.CODE ? 0x80E9E3F5 : muted());
+            applyHint();
+            if (type == WriterDoc.PARAGRAPH) {
+                fitEmoji();
+            }
+            if (type == WriterDoc.CODE) {
+                scheduleHighlight();
+            } else {
+                for (WriterCode.Color span : getText().getSpans(0, length(), WriterCode.Color.class)) {
+                    getText().removeSpan(span);
+                }
+            }
             requestLayout();
+        }
+
+        /** The type's hint: on the line being written (and the first line of an empty Barruu); boxes always show theirs */
+        void applyHint() {
+            final boolean isBox = type == WriterDoc.CODE || type == WriterDoc.CALLOUT || type == WriterDoc.EMBED;
+            final boolean isFirstOfEmpty = type == WriterDoc.PARAGRAPH && column != null && column.getChildCount() <= 1;
+            setHint(typeHint != null && (isBox || isFirstOfEmpty || hasFocus()) ? typeHint : null);
+        }
+
+        /** A line of 1 to 3 emoji alone is drawn big, as Telegram draws it in chats */
+        private void fitEmoji() {
+            final int count = WriterMedia.emojiOnlyCount(getText());
+            final float size = count > 0 ? WriterMedia.emojiSize(count) : PARAGRAPH_TEXT_SIZE;
+            if (Math.abs(getTextSize() - AndroidUtilities.dp(size)) < 1f) {
+                return;
+            }
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, size);
+            final android.graphics.Paint.FontMetricsInt metrics = getPaint().getFontMetricsInt();
+            final Editable text = getText();
+            for (org.telegram.messenger.Emoji.EmojiSpan span : text.getSpans(0, text.length(), org.telegram.messenger.Emoji.EmojiSpan.class)) {
+                span.replaceFontMetrics(metrics);
+            }
+            for (org.telegram.ui.Components.AnimatedEmojiSpan span : text.getSpans(0, text.length(), org.telegram.ui.Components.AnimatedEmojiSpan.class)) {
+                span.replaceFontMetrics(metrics);
+            }
+            requestLayout();
+            invalidate();
+        }
+
+        private final Runnable highlighter = () -> {
+            if (type == WriterDoc.CODE) {
+                WriterCode.highlight(getText(), WriterCode.effective(path, getText()), this::invalidate);
+            }
+        };
+
+        /** Colours the code a moment after typing stops */
+        void scheduleHighlight() {
+            removeCallbacks(highlighter);
+            postDelayed(highlighter, CODE_HIGHLIGHT_DELAY_MS);
         }
 
         private final android.graphics.Paint markPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
@@ -1994,8 +2348,76 @@ public class WriterActivity extends BaseFragment {
         private WriterTable.Grid tableGrid;
         private WriterQuiz.Card pollCard;
 
+        /** The username when this line is a lone @mention shown as a card (not while it is being edited) */
+        private String cardMention() {
+            return type == WriterDoc.PARAGRAPH && !hasFocus() ? WriterMentions.onlyMention(getText()) : null;
+        }
+
+        private org.telegram.messenger.ImageReceiver avatar;
+        private final android.graphics.RectF cardRect = new android.graphics.RectF();
+
+        private void drawMentionCard(android.graphics.Canvas canvas, String username) {
+            final org.telegram.tgnet.TLObject peer = WriterMentions.peer(currentAccount, username, () -> {
+                requestLayout();
+                invalidate();
+            });
+            cardRect.set(dp(18), dp(6), getWidth() - dp(18), getHeight() - dp(6));
+            markPaint.setShader(null);
+            markPaint.setStyle(android.graphics.Paint.Style.FILL);
+            markPaint.setColor(dark() ? 0xFF1B1820 : 0xFFFFFFFF);
+            canvas.drawRoundRect(cardRect, dp(16), dp(16), markPaint);
+            markPaint.setStyle(android.graphics.Paint.Style.STROKE);
+            markPaint.setStrokeWidth(Math.max(1, dp(1)));
+            markPaint.setColor(dark() ? 0xFF3A3346 : 0xFFE3D9F2);
+            canvas.drawRoundRect(cardRect, dp(16), dp(16), markPaint);
+            markPaint.setStyle(android.graphics.Paint.Style.FILL);
+            if (avatar == null) {
+                avatar = new org.telegram.messenger.ImageReceiver(this);
+                avatar.setRoundRadius(dp(MENTION_AVATAR / 2f));
+                if (attached) {
+                    avatar.onAttachedToWindow();
+                }
+            }
+            final org.telegram.ui.Components.AvatarDrawable placeholder = new org.telegram.ui.Components.AvatarDrawable();
+            if (peer != null) {
+                placeholder.setInfo(currentAccount, peer);
+                avatar.setForUserOrChat(peer, placeholder);
+            } else {
+                placeholder.setInfo(0, username, null);
+                avatar.setImageBitmap(placeholder);
+            }
+            final float cy = cardRect.centerY();
+            final boolean isRtl = LocaleController.isRTL;
+            final float avatarLeft = isRtl ? cardRect.right - dp(14) - dp(MENTION_AVATAR) : cardRect.left + dp(14);
+            avatar.setImageCoords(avatarLeft, cy - dp(MENTION_AVATAR) / 2f, dp(MENTION_AVATAR), dp(MENTION_AVATAR));
+            avatar.draw(canvas);
+            final float textStart = isRtl ? avatarLeft - dp(12) : avatarLeft + dp(MENTION_AVATAR) + dp(12);
+            final float textWidth = isRtl ? textStart - cardRect.left - dp(40) : cardRect.right - dp(40) - textStart;
+            final android.text.TextPaint textPaint = new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            textPaint.setTextAlign(isRtl ? android.graphics.Paint.Align.RIGHT : android.graphics.Paint.Align.LEFT);
+            textPaint.setTypeface(TigiStyle.displayBold());
+            textPaint.setTextSize(dp(15.5f));
+            textPaint.setColor(ink());
+            canvas.drawText(TextUtils.ellipsize(WriterMentions.title(peer, username), textPaint, textWidth, TextUtils.TruncateAt.END).toString(), textStart, cy - dp(3), textPaint);
+            textPaint.setTypeface(Typeface.DEFAULT);
+            textPaint.setTextSize(dp(13));
+            textPaint.setColor(muted() | 0xFF000000);
+            canvas.drawText(TextUtils.ellipsize(WriterMentions.subtitle(peer, username), textPaint, textWidth, TextUtils.TruncateAt.END).toString(), textStart, cy + dp(16), textPaint);
+            textPaint.setTypeface(TigiStyle.displayExtraBold());
+            textPaint.setTextSize(dp(17));
+            textPaint.setColor(TigiStyle.accent());
+            textPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
+            canvas.drawText("↗", isRtl ? cardRect.left + dp(22) : cardRect.right - dp(22), cy + dp(6), textPaint);
+        }
+
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            if (cardMention() != null) {
+                // The text keeps its layout (taps go to it); the card takes the height
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+                setMeasuredDimension(View.MeasureSpec.getSize(widthMeasureSpec), dp(MENTION_CARD_HEIGHT));
+                return;
+            }
             if (type == WriterDoc.POLL) {
                 final int width = View.MeasureSpec.getSize(widthMeasureSpec);
                 if (pollCard == null) {
@@ -2045,6 +2467,9 @@ public class WriterActivity extends BaseFragment {
             if (media != null) {
                 media.onAttachedToWindow();
             }
+            if (avatar != null) {
+                avatar.onAttachedToWindow();
+            }
         }
 
         @Override
@@ -2054,10 +2479,21 @@ public class WriterActivity extends BaseFragment {
             if (media != null) {
                 media.onDetachedFromWindow();
             }
+            if (avatar != null) {
+                avatar.onDetachedFromWindow();
+            }
+            removeCallbacks(highlighter);
         }
 
         @Override
         public boolean onTouchEvent(android.view.MotionEvent event) {
+            if (type == WriterDoc.CODE && event.getY() < dp(CODE_LABEL_HEIGHT)) {
+                // The label at the top of a code box picks its language
+                if (event.getAction() == android.view.MotionEvent.ACTION_UP) {
+                    showLanguagePicker(this);
+                }
+                return true;
+            }
             if (event.getAction() == android.view.MotionEvent.ACTION_DOWN && emojiPanel != null && emojiPanel.getVisibility() == View.VISIBLE) {
                 // touching the text brings the keyboard back in place of the emoji panel
                 hideEmojiPanel();
@@ -2068,6 +2504,11 @@ public class WriterActivity extends BaseFragment {
 
         @Override
         protected void onDraw(android.graphics.Canvas canvas) {
+            final String mention = cardMention();
+            if (mention != null) {
+                drawMentionCard(canvas, mention);
+                return;
+            }
             if (type == WriterDoc.POLL) {
                 if (pollCard != null) {
                     pollCard.draw(canvas, dp(22), dp(10), getWidth() - dp(44), dark());
@@ -2093,7 +2534,8 @@ public class WriterActivity extends BaseFragment {
                 markPaint.setTypeface(TigiStyle.displayBold());
                 markPaint.setTextSize(dp(12.5f));
                 markPaint.setColor(type == WriterDoc.CODE ? 0xFFB9A6E0 : TigiStyle.accent());
-                final String label = type == WriterDoc.CODE ? "</>  " + LocaleController.getString(R.string.NilakWriterCode)
+                final String language = type == WriterDoc.CODE ? WriterCode.name(WriterCode.effective(path, getText())) : null;
+                final String label = type == WriterDoc.CODE ? "</>  " + (language != null ? language : LocaleController.getString(R.string.NilakWriterCode)) + "  ▾"
                     : "💡  " + LocaleController.getString(R.string.NilakWriterNote);
                 canvas.drawText(label, type == WriterDoc.CODE ? dp(36) : dp(40), dp(29), markPaint);
                 if (type == WriterDoc.CALLOUT) {

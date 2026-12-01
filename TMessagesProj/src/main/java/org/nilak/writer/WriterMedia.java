@@ -20,6 +20,38 @@ public final class WriterMedia {
 
     public static final String PREFIX = "tgdoc:";
 
+    private static final float STICKER_SHARE = 0.72f;
+    private static final int STICKER_MAX = 300;
+
+    private static final int MAX_BIG_EMOJI = 3;
+    private static final float[] EMOJI_SIZES = {44f, 36f, 30f};
+
+    /** How many emoji a text is made of when it is only 1 to 3 emoji (and spaces); 0 otherwise */
+    public static int emojiOnlyCount(CharSequence text) {
+        if (text == null) {
+            return 0;
+        }
+        final String trimmed = text.toString().trim();
+        if (trimmed.isEmpty()) {
+            return 0;
+        }
+        final int[] count = new int[1];
+        org.telegram.messenger.Emoji.parseEmojis(trimmed, count);
+        return count[0] > 0 && count[0] <= MAX_BIG_EMOJI ? count[0] : 0;
+    }
+
+    /** The text size (dp) for a line of 1, 2 or 3 emoji alone, as Telegram draws them in chats */
+    public static float emojiSize(int count) {
+        return EMOJI_SIZES[Math.max(1, Math.min(MAX_BIG_EMOJI, count)) - 1];
+    }
+
+    /** A sticker's side in pixels: big like a photo (about three quarters of the page), as stickers are in chats */
+    public static int stickerSize() {
+        final int page = Math.min(org.telegram.messenger.AndroidUtilities.displaySize.x, org.telegram.messenger.AndroidUtilities.displaySize.y)
+            - org.telegram.messenger.AndroidUtilities.dp(44);
+        return Math.min(Math.round(page * STICKER_SHARE), org.telegram.messenger.AndroidUtilities.dp(STICKER_MAX));
+    }
+
     private WriterMedia() {
     }
 

@@ -272,7 +272,9 @@ public final class WriterExport {
                     break;
                 }
                 case WriterDoc.CODE:
-                    out.append("```\n").append(text.replace("```", "``\u200b`")).append("\n```");
+                    // The language (picked or guessed) after the fence, so readers get the same colours
+                    out.append("```").append(WriterCode.effective(block.path, text)).append('\n')
+                        .append(text.replace("```", "``\u200b`")).append("\n```");
                     break;
                 case WriterDoc.CALLOUT:
                     // the kind (NOTE, TIP, WARNING, IMPORTANT) is kept from a Barruu opened for editing

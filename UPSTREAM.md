@@ -52,3 +52,4 @@ Resolve the conflicts (see below), keep `APP_PACKAGE=com.nilak.app` in `gradle.p
 | Telegram | Notes |
 | --- | --- |
 | 13.4.0 (7371), from 13.2.2 | Telegram moved WebRTC, media3 and jlatexmath into `TMessagesProj_Modules`, moved to Gradle 9.9 / AGP 9.5 / Kotlin 2.2, and added a News tab sharing a slot with Contacts. Nilak keeps its bar (no News tab); the older bar gets News. Nilak's flags moved to the end of `BuildVars` and its wallpapers to `TigiLilac` so those files no longer conflict. 12 files conflicted, all build or hook lines |
+| 13.4.6 (7421), from 13.4.0 | Telegram can show News before Chats; Nilak keeps Chats in its place (`positionChats()` returns `POSITION_CHATS`). Telegram removed `chat_BlurAlpha`, so the Nilak values for it are gone. 5 files conflicted: the version, `MainTabsActivity`, `ThemeColors` and two theme files |

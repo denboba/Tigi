@@ -703,8 +703,6 @@ public class ThemeColors {
         defaultColors[key_chat_outTextSelectionCursor] = 0xFF8250D9;
         defaultColors[key_chat_outBubbleLocationPlaceholder] = org.telegram.messenger.BuildVars.NILAK_LILAC ? 0x1E3F166E : 0x1e307311;
         defaultColors[key_chat_inBubbleLocationPlaceholder] = 0x1e5f5073;
-        defaultColors[key_chat_BlurAlpha] = 0xB2000000;
-        defaultColors[key_chat_BlurAlphaSlow] = 0xC1000000;
         defaultColors[key_chat_editMediaButton] = 0xff732fea;
 
         defaultColors[key_chat_msgIvButtonDefaultIn] = 0xFFededed;
@@ -1519,8 +1517,6 @@ public class ThemeColors {
         colorKeysMap.put(key_chat_outTextSelectionCursor, "chat_outTextSelectionCursor");
         colorKeysMap.put(key_chat_inBubbleLocationPlaceholder, "chat_inBubbleLocationPlaceholder");
         colorKeysMap.put(key_chat_outBubbleLocationPlaceholder, "chat_outBubbleLocationPlaceholder");
-        colorKeysMap.put(key_chat_BlurAlpha, "chat_BlurAlpha");
-        colorKeysMap.put(key_chat_BlurAlphaSlow, "chat_BlurAlphaSlow");
         colorKeysMap.put(key_chat_editMediaButton, "chat_editMediaButton");
 
         colorKeysMap.put(key_chat_msgIvButtonDefaultIn, "chat_msgIvButtonDefaultIn");

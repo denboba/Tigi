@@ -1147,7 +1147,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         } else if (position == POSITION_COMMUNITIES) {
             Bundle args = new Bundle();
             args.putBoolean("hasMainTabs", true);
-            return new NilakCommunitiesActivity(args);
+            return new NilakForumsActivity(args);
         } else if (position == POSITION_NEWS_OR_CONTACTS) {
             if (newsTabShown) {
                 return new NewsActivity();

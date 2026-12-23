@@ -37,8 +37,9 @@ import java.util.HashSet;
 
 /**
  * Nilak first run, once, for people who follow fewer than three channels: pick interests, follow a few suggested
- * channels, land on Home with content. Telegram has no interest API, so suggestions come from searching public
- * channels by the interest's name (contacts.search) plus Telegram's own channel recommendations.
+ * channels, join a community (a group with topics), land on Home with content. Telegram has no interest API, so
+ * suggestions come from searching public chats by the interest's name (contacts.search) plus Telegram's own channel
+ * recommendations.
  */
 public class TigiOnboardingActivity extends BaseFragment {
 
@@ -46,6 +47,8 @@ public class TigiOnboardingActivity extends BaseFragment {
     private static final int MIN_FOLLOWED = 3;
     // Home and Reels need a few channels: the channels step finishes only after this many follows
     private static final int REQUIRED_FOLLOWS = 2;
+    private static final int STEP_COUNT = 3;
+    private static final int MAX_COMMUNITIES = 20;
 
     private static final int[] INTERESTS = {
         R.string.NilakInterestNews, R.string.NilakInterestFootball, R.string.NilakInterestMusic, R.string.NilakInterestComedy,
@@ -68,6 +71,9 @@ public class TigiOnboardingActivity extends BaseFragment {
     private View progressBar;
     private TextView skipButton;
     private boolean isSuggestionsLoaded;
+    private final ArrayList<TLRPC.Chat> communities = new ArrayList<>();
+    private boolean isCommunitiesLoaded;
+    private int joinedNow;
 
     /** Whether to show first run now: never done, flag on, and the user follows fewer than three channels. */
     public static boolean shouldShow(int account) {
@@ -155,17 +161,16 @@ public class TigiOnboardingActivity extends BaseFragment {
             }
             return false;
         }
-        // First run is finished by following channels, not by going back
+        // First run is finished by following channels and joining a community, not by going back
         return false;
     }
 
     private void updateProgress() {
-        final android.graphics.drawable.GradientDrawable track = new android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-            step == 0 ? new int[]{TigiStyle.PRIMARY, TigiStyle.PRIMARY, Theme.getColor(Theme.key_windowBackgroundGray), Theme.getColor(Theme.key_windowBackgroundGray)}
-                : new int[]{TigiStyle.PRIMARY, TigiStyle.PRIMARY});
-        track.setCornerRadius(dp(2));
-        progressBar.setBackground(track);
+        final android.graphics.drawable.ClipDrawable done = new android.graphics.drawable.ClipDrawable(
+            Theme.createRoundRectDrawable(dp(2), TigiStyle.PRIMARY), Gravity.LEFT, android.graphics.drawable.ClipDrawable.HORIZONTAL);
+        done.setLevel(10000 * (step + 1) / STEP_COUNT);
+        progressBar.setBackground(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
+            Theme.createRoundRectDrawable(dp(2), Theme.getColor(Theme.key_windowBackgroundGray)), done}));
     }
 
     /* step 1: interests */
@@ -244,6 +249,10 @@ public class TigiOnboardingActivity extends BaseFragment {
         if (step == 0) {
             continueButton.setText(LocaleController.getString(R.string.NilakContinue));
             continueButton.setAlpha(picked.isEmpty() ? 0.5f : 1f);
+        } else if (step == 2) {
+            final boolean isMissing = joinedNow < requiredJoins();
+            continueButton.setText(LocaleController.getString(isMissing ? R.string.NilakOnboardingJoinOne : R.string.NilakDone));
+            continueButton.setAlpha(isMissing ? 0.5f : 1f);
         } else {
             final int missing = requiredFollows() - followedNow;
             continueButton.setText(missing > 0
@@ -263,9 +272,18 @@ public class TigiOnboardingActivity extends BaseFragment {
                 TigiRegion.set(TigiRegion.country(), TigiRegion.language());
             }
             showSuggestions();
-        } else if (followedNow >= requiredFollows()) {
+        } else if (step == 1) {
+            if (followedNow >= requiredFollows()) {
+                showCommunities();
+            }
+        } else if (joinedNow >= requiredJoins()) {
             finish();
         }
+    }
+
+    /** One community, or none when none could be found */
+    private int requiredJoins() {
+        return isCommunitiesLoaded ? Math.min(1, communities.size()) : 1;
     }
 
     /** Two follows, or every suggestion when fewer could be found */
@@ -364,6 +382,56 @@ public class TigiOnboardingActivity extends BaseFragment {
         for (int i = 0; i < suggestions.size() && i < 24; i++) {
             body.addView(channelRow(suggestions.get(i)), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 64));
         }
+    }
+
+    /* step 3: a community (a group with topics) to talk in */
+
+    private void showCommunities() {
+        step = 2;
+        isCommunitiesLoaded = false;
+        // someone already in a community has one to talk in
+        joinedNow = NilakForums.joined(currentAccount).isEmpty() ? 0 : 1;
+        skipButton.setVisibility(View.GONE);
+        updateProgress();
+        titleView.setText(LocaleController.getString(R.string.NilakOnboardingCommunitiesTitle));
+        subtitleView.setText(LocaleController.getString(R.string.NilakOnboardingCommunitiesText));
+        body.removeAllViews();
+        final RadialProgressView spinner = new RadialProgressView(getParentActivity());
+        spinner.setProgressColor(TigiStyle.accent());
+        body.addView(spinner, LayoutHelper.createLinear(48, 48, Gravity.CENTER, 0, 48, 0, 0));
+        updateContinue();
+        final ArrayList<String> interests = new ArrayList<>();
+        for (Integer interest : picked) {
+            interests.add(LocaleController.getString(interest));
+        }
+        NilakForums.search(currentAccount, NilakForums.forYouQueries(interests), found -> {
+            if (fragmentView == null || step != 2) {
+                return;
+            }
+            communities.clear();
+            for (int i = 0; i < found.size() && communities.size() < MAX_COMMUNITIES; i++) {
+                communities.add(found.get(i));
+            }
+            isCommunitiesLoaded = true;
+            body.removeAllViews();
+            updateContinue();
+            skipButton.setVisibility(communities.isEmpty() ? View.VISIBLE : View.GONE);
+            if (communities.isEmpty()) {
+                final TextView empty = new TextView(getParentActivity());
+                empty.setText(LocaleController.getString(R.string.NilakForumsNothing));
+                empty.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+                empty.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+                empty.setGravity(Gravity.CENTER);
+                body.addView(empty, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 40, 0, 0));
+                return;
+            }
+            for (TLRPC.Chat chat : communities) {
+                body.addView(NilakForums.card(this, chat, true, () -> {
+                    joinedNow++;
+                    updateContinue();
+                }, null), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
+            }
+        });
     }
 
     private View channelRow(TLRPC.Chat chat) {

@@ -222,11 +222,15 @@ public class NilakForumsActivity extends BaseFragment implements NotificationCen
         if (fragmentView == null) {
             return;
         }
+        final long before = selectedId;
         bindRail();
         if (selectedId != 0 && indexOf(selectedId) < 0) {
             selectedId = forums.isEmpty() ? 0 : forums.get(0).id;
         } else if (selectedId == 0 && !forums.isEmpty() && !isDiscovering) {
             selectedId = forums.get(0).id;
+        }
+        if (selectedId != before) {
+            bindRail();
         }
         if (selectedId == 0) {
             showDiscover();
@@ -253,6 +257,11 @@ public class NilakForumsActivity extends BaseFragment implements NotificationCen
         }
         forums.clear();
         forums.addAll(NilakForums.joined(currentAccount));
+        // A community joined a moment ago stays open until Telegram adds it to the chats list
+        final TLRPC.Chat selected = selectedId != 0 && indexOf(selectedId) < 0 ? getMessagesController().getChat(selectedId) : null;
+        if (NilakForums.isForum(selected) && !ChatObject.isNotInChat(selected)) {
+            forums.add(0, selected);
+        }
         railScroll.setVisibility(forums.isEmpty() ? View.GONE : View.VISIBLE);
         rail.removeAllViews();
         final Context context = getParentActivity();

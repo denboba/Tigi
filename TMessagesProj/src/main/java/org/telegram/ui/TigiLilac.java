@@ -265,7 +265,7 @@ public final class TigiLilac {
 
     /** The lilac day background: lavender, rose, lilac and mint with a faint floret pattern */
     public static Drawable createDayWallpaper(int w, int h) {
-        final org.telegram.ui.Components.MotionBackgroundDrawable day = new org.telegram.ui.Components.MotionBackgroundDrawable(0xffD9C6F6, 0xffA888E3, 0xffEBC9E6, 0xffBFDCC8, w != 0);
+        final org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable day = new org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable(0xffD9C6F6, 0xffA888E3, 0xffEBC9E6, 0xffBFDCC8, w != 0);
         if (w <= 0 || h <= 0) {
             w = Math.min(org.telegram.messenger.AndroidUtilities.displaySize.x, org.telegram.messenger.AndroidUtilities.displaySize.y);
             h = Math.max(org.telegram.messenger.AndroidUtilities.displaySize.x, org.telegram.messenger.AndroidUtilities.displaySize.y);
@@ -277,7 +277,7 @@ public final class TigiLilac {
 
     /** The lilac night background: deep violet, plum and ink with the floret pattern in soft light lilac */
     public static Drawable createNightWallpaper(int w, int h) {
-        final org.telegram.ui.Components.MotionBackgroundDrawable night = new org.telegram.ui.Components.MotionBackgroundDrawable(0xff1C1430, 0xff3A2563, 0xff2A1B42, 0xff1E2633, w != 0);
+        final org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable night = new org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable(0xff1C1430, 0xff3A2563, 0xff2A1B42, 0xff1E2633, w != 0);
         if (w <= 0 || h <= 0) {
             w = Math.min(org.telegram.messenger.AndroidUtilities.displaySize.x, org.telegram.messenger.AndroidUtilities.displaySize.y);
             h = Math.max(org.telegram.messenger.AndroidUtilities.displaySize.x, org.telegram.messenger.AndroidUtilities.displaySize.y);
